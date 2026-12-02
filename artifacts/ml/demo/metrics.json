@@ -1,0 +1,391 @@
+{
+  "data_source": "synthetic",
+  "seed": 42,
+  "synthetic_patients": 600,
+  "synthetic_visits": 2649,
+  "archive_start": "2025-01-01",
+  "latest_visit_date": "2026-09-28",
+  "archive_end": "2026-09-28",
+  "archive_end_basis": "latest_imported_visit",
+  "archive_visits": 2649,
+  "archive_patients": 600,
+  "validation_protocol": "strict_out_of_time_zero_overlap",
+  "train_cutoffs": [
+    "2026-01-31",
+    "2026-03-02",
+    "2026-04-01"
+  ],
+  "valid_cutoff": "2026-06-30",
+  "valid_window_end": "2026-09-28",
+  "train_rows": 1423,
+  "valid_rows": 592,
+  "valid_churn_rate": 0.5625,
+  "baseline_recency_roc_auc": 0.7682,
+  "baseline_recency_pr_auc": 0.8536,
+  "catboost_roc_auc": 0.8543,
+  "catboost_pr_auc": 0.9072,
+  "catboost_brier_score": 0.1493,
+  "catboost_ece": 0.0403,
+  "baseline_constant_brier_score": 0.2489,
+  "baseline_precision_at_50": 1.0,
+  "catboost_precision_at_50": 1.0,
+  "baseline_precision_at_100": 1.0,
+  "catboost_precision_at_100": 1.0,
+  "calibration_by_risk": [
+    {
+      "lower": 0.0,
+      "upper": 0.25,
+      "patients": 148,
+      "without_paid_visit": 32,
+      "mean_predicted_risk": 0.1855,
+      "observed_rate": 0.2162
+    },
+    {
+      "lower": 0.25,
+      "upper": 0.5,
+      "patients": 168,
+      "without_paid_visit": 66,
+      "mean_predicted_risk": 0.3505,
+      "observed_rate": 0.3929
+    },
+    {
+      "lower": 0.5,
+      "upper": 0.75,
+      "patients": 77,
+      "without_paid_visit": 42,
+      "mean_predicted_risk": 0.6258,
+      "observed_rate": 0.5455
+    },
+    {
+      "lower": 0.75,
+      "upper": 1.0,
+      "patients": 199,
+      "without_paid_visit": 193,
+      "mean_predicted_risk": 0.9501,
+      "observed_rate": 0.9698
+    }
+  ],
+  "uncalibrated_brier": 0.1503,
+  "uncalibrated_ece": 0.0443,
+  "calibration_method": "platt_temporal",
+  "calibration_cutoff": "2026-04-01",
+  "spend_valid_rows": 259,
+  "spend_log_rmse": 0.4248,
+  "baseline_spend_median_log_rmse": 0.8657,
+  "validation_smearing_factor": 1.0525013641830738,
+  "production_smearing_factor": 1.0635432245042205,
+  "production_calibration_cutoff": "2026-06-30",
+  "horizons": {
+    "30": {
+      "status": "validated",
+      "raw": {
+        "validation_protocol": "strict_out_of_time_zero_overlap",
+        "train_cutoffs": [
+          "2026-05-31",
+          "2026-06-30",
+          "2026-07-30"
+        ],
+        "valid_cutoff": "2026-08-29",
+        "valid_window_end": "2026-09-28",
+        "train_rows": 1757,
+        "valid_rows": 600,
+        "valid_churn_rate": 0.825,
+        "baseline_recency_roc_auc": 0.6614,
+        "baseline_recency_pr_auc": 0.9161,
+        "catboost_roc_auc": 0.8341,
+        "catboost_pr_auc": 0.9617,
+        "catboost_brier_score": 0.1136,
+        "catboost_ece": 0.0397,
+        "baseline_constant_brier_score": 0.1448,
+        "baseline_precision_at_50": 1.0,
+        "catboost_precision_at_50": 1.0,
+        "baseline_precision_at_100": 1.0,
+        "catboost_precision_at_100": 1.0,
+        "calibration_by_risk": [
+          {
+            "lower": 0.0,
+            "upper": 0.25,
+            "patients": 8,
+            "without_paid_visit": 4,
+            "mean_predicted_risk": 0.1831,
+            "observed_rate": 0.5
+          },
+          {
+            "lower": 0.25,
+            "upper": 0.5,
+            "patients": 34,
+            "without_paid_visit": 10,
+            "mean_predicted_risk": 0.4009,
+            "observed_rate": 0.2941
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.75,
+            "patients": 114,
+            "without_paid_visit": 74,
+            "mean_predicted_risk": 0.6438,
+            "observed_rate": 0.6491
+          },
+          {
+            "lower": 0.75,
+            "upper": 1.0,
+            "patients": 444,
+            "without_paid_visit": 407,
+            "mean_predicted_risk": 0.9298,
+            "observed_rate": 0.9167
+          }
+        ]
+      },
+      "published": {
+        "validation_protocol": "strict_out_of_time_zero_overlap",
+        "train_cutoffs": [
+          "2026-05-31",
+          "2026-06-30",
+          "2026-07-30"
+        ],
+        "valid_cutoff": "2026-08-29",
+        "valid_window_end": "2026-09-28",
+        "train_rows": 1757,
+        "valid_rows": 600,
+        "valid_churn_rate": 0.825,
+        "baseline_recency_roc_auc": 0.6614,
+        "baseline_recency_pr_auc": 0.9161,
+        "catboost_roc_auc": 0.8334,
+        "catboost_pr_auc": 0.9616,
+        "catboost_brier_score": 0.1136,
+        "catboost_ece": 0.0351,
+        "baseline_constant_brier_score": 0.1448,
+        "baseline_precision_at_50": 1.0,
+        "catboost_precision_at_50": 1.0,
+        "baseline_precision_at_100": 1.0,
+        "catboost_precision_at_100": 1.0,
+        "calibration_by_risk": [
+          {
+            "lower": 0.0,
+            "upper": 0.25,
+            "patients": 7,
+            "without_paid_visit": 4,
+            "mean_predicted_risk": 0.2117,
+            "observed_rate": 0.5714
+          },
+          {
+            "lower": 0.25,
+            "upper": 0.5,
+            "patients": 33,
+            "without_paid_visit": 9,
+            "mean_predicted_risk": 0.3971,
+            "observed_rate": 0.2727
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.75,
+            "patients": 116,
+            "without_paid_visit": 75,
+            "mean_predicted_risk": 0.6427,
+            "observed_rate": 0.6466
+          },
+          {
+            "lower": 0.75,
+            "upper": 1.0,
+            "patients": 444,
+            "without_paid_visit": 407,
+            "mean_predicted_risk": 0.9299,
+            "observed_rate": 0.9167
+          }
+        ]
+      },
+      "adjusted_patients": 12
+    },
+    "180": {
+      "status": "validated",
+      "raw": {
+        "validation_protocol": "strict_out_of_time_zero_overlap",
+        "train_cutoffs": [
+          "2025-08-04",
+          "2025-09-03",
+          "2025-10-03"
+        ],
+        "valid_cutoff": "2026-04-01",
+        "valid_window_end": "2026-09-28",
+        "train_rows": 807,
+        "valid_rows": 510,
+        "valid_churn_rate": 0.4196,
+        "baseline_recency_roc_auc": 0.835,
+        "baseline_recency_pr_auc": 0.8432,
+        "catboost_roc_auc": 0.8435,
+        "catboost_pr_auc": 0.8604,
+        "catboost_brier_score": 0.136,
+        "catboost_ece": 0.0485,
+        "baseline_constant_brier_score": 0.2521,
+        "baseline_precision_at_50": 1.0,
+        "catboost_precision_at_50": 1.0,
+        "baseline_precision_at_100": 0.97,
+        "catboost_precision_at_100": 0.99,
+        "calibration_by_risk": [
+          {
+            "lower": 0.0,
+            "upper": 0.25,
+            "patients": 223,
+            "without_paid_visit": 37,
+            "mean_predicted_risk": 0.1421,
+            "observed_rate": 0.1659
+          },
+          {
+            "lower": 0.25,
+            "upper": 0.5,
+            "patients": 121,
+            "without_paid_visit": 33,
+            "mean_predicted_risk": 0.333,
+            "observed_rate": 0.2727
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.75,
+            "patients": 33,
+            "without_paid_visit": 16,
+            "mean_predicted_risk": 0.613,
+            "observed_rate": 0.4848
+          },
+          {
+            "lower": 0.75,
+            "upper": 1.0,
+            "patients": 133,
+            "without_paid_visit": 128,
+            "mean_predicted_risk": 0.9269,
+            "observed_rate": 0.9624
+          }
+        ]
+      },
+      "published": {
+        "validation_protocol": "strict_out_of_time_zero_overlap",
+        "train_cutoffs": [
+          "2025-08-04",
+          "2025-09-03",
+          "2025-10-03"
+        ],
+        "valid_cutoff": "2026-04-01",
+        "valid_window_end": "2026-09-28",
+        "train_rows": 807,
+        "valid_rows": 510,
+        "valid_churn_rate": 0.4196,
+        "baseline_recency_roc_auc": 0.835,
+        "baseline_recency_pr_auc": 0.8432,
+        "catboost_roc_auc": 0.852,
+        "catboost_pr_auc": 0.8725,
+        "catboost_brier_score": 0.1293,
+        "catboost_ece": 0.0527,
+        "baseline_constant_brier_score": 0.2521,
+        "baseline_precision_at_50": 1.0,
+        "catboost_precision_at_50": 1.0,
+        "baseline_precision_at_100": 0.97,
+        "catboost_precision_at_100": 1.0,
+        "calibration_by_risk": [
+          {
+            "lower": 0.0,
+            "upper": 0.25,
+            "patients": 251,
+            "without_paid_visit": 40,
+            "mean_predicted_risk": 0.1472,
+            "observed_rate": 0.1594
+          },
+          {
+            "lower": 0.25,
+            "upper": 0.5,
+            "patients": 106,
+            "without_paid_visit": 33,
+            "mean_predicted_risk": 0.3236,
+            "observed_rate": 0.3113
+          },
+          {
+            "lower": 0.5,
+            "upper": 0.75,
+            "patients": 28,
+            "without_paid_visit": 19,
+            "mean_predicted_risk": 0.6204,
+            "observed_rate": 0.6786
+          },
+          {
+            "lower": 0.75,
+            "upper": 1.0,
+            "patients": 125,
+            "without_paid_visit": 122,
+            "mean_predicted_risk": 0.9108,
+            "observed_rate": 0.976
+          }
+        ]
+      },
+      "adjusted_patients": 151
+    }
+  },
+  "catboost_version": "1.2.10",
+  "production_fit_rows": 3123,
+  "production_fit_cutoffs": [
+    "2026-01-31",
+    "2026-03-02",
+    "2026-04-01",
+    "2026-05-01",
+    "2026-05-31",
+    "2026-06-30"
+  ],
+  "features": [
+    "total_visits_cut",
+    "paid_visits_cnt",
+    "empty_visits_cnt",
+    "empty_visit_ratio",
+    "noshow_cancel_cnt",
+    "recency_days_paid",
+    "tenure_days",
+    "ltv_actual_cut",
+    "avg_paid_check",
+    "max_paid_check",
+    "avg_interval_days",
+    "median_gap_days",
+    "recency_to_interval_ratio",
+    "peer_interval_ratio",
+    "visits_trend_90_vs_prev90",
+    "last_visit_was_empty",
+    "distinct_categories_cnt",
+    "distinct_doctors_cnt",
+    "has_kids_profile_flag",
+    "active_ortho_flag",
+    "unfinished_implant_flag",
+    "last_service_category",
+    "last_service_subcategory"
+  ],
+  "spend_features": [
+    "total_visits_cut",
+    "paid_visits_cnt",
+    "empty_visits_cnt",
+    "empty_visit_ratio",
+    "noshow_cancel_cnt",
+    "recency_days_paid",
+    "tenure_days",
+    "ltv_actual_cut",
+    "avg_paid_check",
+    "max_paid_check",
+    "avg_interval_days",
+    "median_gap_days",
+    "recency_to_interval_ratio",
+    "peer_interval_ratio",
+    "visits_trend_90_vs_prev90",
+    "last_visit_was_empty",
+    "distinct_categories_cnt",
+    "distinct_doctors_cnt",
+    "has_kids_profile_flag",
+    "active_ortho_flag",
+    "unfinished_implant_flag",
+    "last_service_category",
+    "last_service_subcategory",
+    "log_avg_paid_check",
+    "log_ltv_actual",
+    "log_last_paid_check",
+    "category_median_check",
+    "high_value_category"
+  ],
+  "classifier_file": "churn_90d.cbm",
+  "additional_classifier_files": {
+    "30": "churn_30d.cbm",
+    "180": "churn_180d.cbm"
+  },
+  "regressor_file": "spend_90d.cbm"
+}

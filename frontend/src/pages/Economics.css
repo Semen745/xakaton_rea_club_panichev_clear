@@ -1,0 +1,23 @@
+.econ{font-variant-numeric:tabular-nums}
+.econ-source dt,.econ-ledger small,.econ-fields small,.econ-detail>p{color:var(--muted)}
+.econ-work{display:grid;grid-template-columns:minmax(265px,.77fr) minmax(0,1.85fr);gap:18px;align-items:start}
+.econ-results,.econ-fields{display:grid;gap:18px}.econ-fields{margin:22px 0;justify-items:stretch}.econ-fields>label{display:grid;gap:7px;font-size:.92rem;font-weight:570}.econ-fields select,.econ-input{width:100%;min-width:0;border:1px solid #c9c1b4;border-radius:9px;background:#fffdfa;padding:10px 12px;font-weight:450;color:#302f2b}.econ-fields select{height:45px}.econ-input{display:flex;padding:0;align-items:center}.econ-input input{width:100%;min-width:0;background:transparent;padding:9px 12px}.econ-input span{padding-right:12px;color:var(--muted)}.econ-input:has([aria-invalid=true]){border-color:#98472e}.econ-fields small{font-weight:400;line-height:1.45;font-size:.82rem}.econ-fields .econ-check{display:flex;align-items:center;gap:8px}.econ-check input{accent-color:#49634d}.econ-fields>.ex-link{justify-self:start}.econ .breakdown-tabs{display:flex}.econ .breakdown-tabs button{flex:1}
+.econ-source{border-top:1px solid var(--line);padding-top:16px}.econ-source h3{font-weight:620}.econ-source dl{display:grid;gap:8px;margin-top:12px}.econ-source dl div,.econ-ledger div{display:flex;align-items:baseline;justify-content:space-between;gap:16px}.econ-source dl div{font-size:.88rem}.econ-source dd,.econ-ledger dd{font-weight:600;white-space:nowrap}
+.econ-ledger{margin-top:16px}.econ-ledger div{border-top:1px solid var(--line);padding:11px 0}.econ-ledger dt{font-size:.99rem;font-weight:550}.econ-ledger small{display:block;font-weight:400;font-size:.83rem;margin-top:2px}.econ-ledger dd{font-size:1.09rem}.econ-ledger .econ-total{margin-top:4px;background:#efeee4;border:0;border-radius:9px;padding:12px}.econ-total dd{font-size:1.25rem}
+.econ .econ-foot{font-size:.82rem;margin-top:12px}.econ .econ-note{padding:12px;background:#f6e9da;color:#703f2c;border-radius:9px}
+.econ .ex-panel,.econ-results{min-width:0}.econ .econ-detail{padding-bottom:16px}
+.econ-scroll{overflow:auto;margin-top:15px}.econ table{border-collapse:collapse;width:100%;font-size:.91rem}.econ th,.econ td{padding:10px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}.econ th:first-child{text-align:left;white-space:normal}.econ thead th{font-size:.83rem;color:var(--muted);font-weight:500}.econ tbody th{font-weight:540}.econ .econ-base,.econ tfoot{background:#eef1e9;font-weight:600}
+.econ-detail summary{cursor:pointer;font-size:1.04rem;font-weight:590}.econ-detail summary span{font-weight:400;font-size:.86rem;color:var(--muted);margin-left:12px}.econ-detail>p{max-width:95ch;margin-top:12px;font-size:.93rem;line-height:1.6}
+@media(max-width:850px){.econ-work{grid-template-columns:minmax(225px,.76fr) minmax(0,1.36fr);gap:12px}.econ .ex-section-title{flex-wrap:wrap}}
+@media(max-width:680px){.econ-work{grid-template-columns:minmax(0,1fr)}.econ-ledger dd{font-size:.99rem}.econ-ledger small{font-size:.8rem}.econ-editor .econ-fields{gap:13px}.econ td,.econ th{padding:9px 6px}.econ .ex-stat strong{overflow-wrap:anywhere}.econ .ex-stat{min-width:0}}
+
+.econ-period {display:grid;gap:12px;margin-top:-8px;padding:14px;border:1px solid #ded8cd;border-radius:12px;background:#f6f3eb}
+.econ-period-dates {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:10px}
+.econ-period-dates label {display:grid;gap:5px;min-width:0;font-size:.81rem;color:var(--muted)}
+.econ-period-dates input {width:100%;min-width:0;min-height:40px;padding:6px 8px;border:1px solid #c9c1b4;border-radius:8px;background:#fffdfa;color:#302f2b;font:inherit;font-size:.88rem}
+.econ-period-dates input[aria-invalid=true] {border-color:#98472e}
+.econ-period p {color:#853824;font-size:.82rem}
+.econ-period-actions,.econ-period-status {display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.econ-period-actions .ex-action {background:#49634d;color:white}
+.econ-period-actions .ex-action:disabled {background:#e8e4da;color:#655e54;cursor:default}
+.econ-period-status {color:var(--muted);font-size:.87rem}

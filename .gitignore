@@ -1,0 +1,55 @@
+# Private clinic data and local runtime artifacts (152-FZ)
+cards/
+data/
+logs/
+/artifacts/*
+!/artifacts/demo/
+/artifacts/demo/*
+!/artifacts/demo/visits.csv
+!/artifacts/ml/
+/artifacts/ml/*
+!/artifacts/ml/demo/
+/artifacts/ml/demo/*
+!/artifacts/ml/demo/metrics.json
+!/artifacts/ml/validation-demo/
+/artifacts/ml/validation-demo/*
+!/artifacts/ml/validation-demo/metrics.json
+!/artifacts/ml/validation-demo/benchmark.json
+work/
+pgdata/
+.local/
+*.xls
+*.xlsx
+*.rar
+*.zip
+*.dump
+*.pass
+*.log
+*.cbm
+!/artifacts/ml/demo/churn_30d.cbm
+!/artifacts/ml/demo/churn_90d.cbm
+!/artifacts/ml/demo/churn_180d.cbm
+!/artifacts/ml/demo/spend_90d.cbm
+
+# Environment & Python
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Pilot local exports
+/assignment.csv
+/eligible.csv
+/outcomes.csv
+
+node_modules/
+*.sqlite3

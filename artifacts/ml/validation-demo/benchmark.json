@@ -1,0 +1,96 @@
+{
+  "data_source": "synthetic",
+  "valid_cutoff": "2026-06-30",
+  "train_rows": 1423,
+  "valid_rows": 592,
+  "baseline_recency": {
+    "roc_auc": 0.7682,
+    "precision_at_50": 1.0,
+    "precision_at_100": 1.0
+  },
+  "models": {
+    "catboost_base_d4": {
+      "roc_auc": 0.8439,
+      "pr_auc": 0.9,
+      "brier": 0.1556,
+      "precision_at_50": 1.0,
+      "precision_at_100": 1.0
+    },
+    "catboost_full_d4": {
+      "roc_auc": 0.8543,
+      "pr_auc": 0.9072,
+      "brier": 0.1503,
+      "precision_at_50": 1.0,
+      "precision_at_100": 1.0
+    },
+    "catboost_full_d3": {
+      "roc_auc": 0.8502,
+      "pr_auc": 0.9043,
+      "brier": 0.1511,
+      "precision_at_50": 1.0,
+      "precision_at_100": 1.0
+    }
+  },
+  "temporal_calibration": {
+    "validation_protocol": "strict_out_of_time_zero_overlap",
+    "train_cutoffs": [
+      "2026-01-31",
+      "2026-03-02",
+      "2026-04-01"
+    ],
+    "valid_cutoff": "2026-06-30",
+    "valid_window_end": "2026-09-28",
+    "train_rows": 1423,
+    "valid_rows": 592,
+    "valid_churn_rate": 0.5625,
+    "baseline_recency_roc_auc": 0.7682,
+    "baseline_recency_pr_auc": 0.8536,
+    "catboost_roc_auc": 0.8543,
+    "catboost_pr_auc": 0.9072,
+    "catboost_brier_score": 0.1493,
+    "catboost_ece": 0.0403,
+    "baseline_constant_brier_score": 0.2489,
+    "baseline_precision_at_50": 1.0,
+    "catboost_precision_at_50": 1.0,
+    "baseline_precision_at_100": 1.0,
+    "catboost_precision_at_100": 1.0,
+    "calibration_by_risk": [
+      {
+        "lower": 0.0,
+        "upper": 0.25,
+        "patients": 148,
+        "without_paid_visit": 32,
+        "mean_predicted_risk": 0.1855,
+        "observed_rate": 0.2162
+      },
+      {
+        "lower": 0.25,
+        "upper": 0.5,
+        "patients": 168,
+        "without_paid_visit": 66,
+        "mean_predicted_risk": 0.3505,
+        "observed_rate": 0.3929
+      },
+      {
+        "lower": 0.5,
+        "upper": 0.75,
+        "patients": 77,
+        "without_paid_visit": 42,
+        "mean_predicted_risk": 0.6258,
+        "observed_rate": 0.5455
+      },
+      {
+        "lower": 0.75,
+        "upper": 1.0,
+        "patients": 199,
+        "without_paid_visit": 193,
+        "mean_predicted_risk": 0.9501,
+        "observed_rate": 0.9698
+      }
+    ],
+    "uncalibrated_brier": 0.1503,
+    "uncalibrated_ece": 0.0443,
+    "calibration_method": "platt_temporal",
+    "calibration_cutoff": "2026-04-01"
+  }
+}

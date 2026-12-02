@@ -1,0 +1,213 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-ilfa}
+      POSTGRES_USER: ${PGUSER:-postgres}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-ilfa_pass}
+    ports:
+      - "127.0.0.1:${PGPORT:-5433}:5432"
+    volumes:
+      - ilfa_pgdata:/var/lib/postgresql/data
+      - ./backend/sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./backend/sql/analytics_access.sql:/docker-entrypoint-initdb.d/02_access.sql:ro
+      - ./backend/sql/migrations/003_telegram_bot_integration.sql:/docker-entrypoint-initdb.d/03_telegram.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PGUSER:-postgres} -d ${PGDATABASE:-ilfa}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    env_file: .env
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${PGDATABASE:-ilfa}
+      PGUSER: ${PGUSER:-postgres}
+      PGPASSWORD: ${PGPASSWORD:-ilfa_pass}
+      ILFA_DATA_DIR: /app/data
+      ILFA_LOG_DIR: /app/logs
+      ILFA_ARTIFACTS_DIR: /app/artifacts
+      ML_ARTIFACTS_DIR: ${ML_ARTIFACTS_DIR:-/app/artifacts/ml}
+      ORTHO_CONTROL_DAYS: ${ORTHO_CONTROL_DAYS:-60}
+      ILFA_MIS_SOURCE: ${ILFA_MIS_SOURCE:-ilfa-mis}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_ALLOW_EXTERNAL_OPENAI: ${LLM_ALLOW_EXTERNAL_OPENAI:-false}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b-instruct}
+      DRAFT_TOP_N: ${DRAFT_TOP_N:-30}
+      GIGACHAT_PREFILL_LIMIT: ${GIGACHAT_PREFILL_LIMIT:-0}
+      GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2}
+      GIGACHAT_CA_FILE: ${GIGACHAT_CA_FILE:-}
+      MESSAGING_ADMIN_TOKEN: ${MESSAGING_ADMIN_TOKEN:-}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
+      MESSAGING_TEST_TELEGRAM_PATIENT_ID: ${MESSAGING_TEST_TELEGRAM_PATIENT_ID:-}
+      MESSAGING_TELEGRAM_TEST_BUILD: ${MESSAGING_TELEGRAM_TEST_BUILD:-false}
+      MESSAGING_DRY_RUN: ${MESSAGING_DRY_RUN:-true}
+      MESSAGING_TEST_EMAILS: ${MESSAGING_TEST_EMAILS:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
+      WEBHOOK_SECRET_TELEGRAM: ${WEBHOOK_SECRET_TELEGRAM:-}
+      WEBHOOK_SECRET_MAX: ${WEBHOOK_SECRET_MAX:-}
+      WEBHOOK_SECRET_EMAIL: ${WEBHOOK_SECRET_EMAIL:-}
+    ports:
+      - "127.0.0.1:${ILFA_BACKEND_PORT:-8000}:8000"
+    volumes:
+      - type: bind
+        source: ${ILFA_DATA_DIR:-data}
+        target: /app/data
+      - type: bind
+        source: ${ILFA_LOG_DIR:-logs}
+        target: /app/logs
+      - type: bind
+        source: ${ILFA_ARTIFACTS_DIR:-artifacts}
+        target: /app/artifacts
+      - type: bind
+        source: ${ILFA_ARTIFACTS_DIR:-artifacts}/ml
+        target: ${ML_ARTIFACTS_DIR:-/app/artifacts/ml}
+    command: ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      start_period: 20s
+      retries: 10
+
+  worker:
+    env_file: .env
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${PGDATABASE:-ilfa}
+      PGUSER: ${PGUSER:-postgres}
+      PGPASSWORD: ${PGPASSWORD:-ilfa_pass}
+      ILFA_DATA_DIR: /app/data
+      ILFA_LOG_DIR: /app/logs
+      ILFA_ARTIFACTS_DIR: /app/artifacts
+      ML_ARTIFACTS_DIR: ${ML_ARTIFACTS_DIR:-/app/artifacts/ml}
+      ORTHO_CONTROL_DAYS: ${ORTHO_CONTROL_DAYS:-60}
+      ILFA_MIS_SOURCE: ${ILFA_MIS_SOURCE:-ilfa-mis}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_ALLOW_EXTERNAL_OPENAI: ${LLM_ALLOW_EXTERNAL_OPENAI:-false}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b-instruct}
+      DRAFT_TOP_N: ${DRAFT_TOP_N:-30}
+      GIGACHAT_PREFILL_LIMIT: ${GIGACHAT_PREFILL_LIMIT:-0}
+      GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2}
+      GIGACHAT_CA_FILE: ${GIGACHAT_CA_FILE:-}
+    volumes:
+      - type: bind
+        source: ${ILFA_DATA_DIR:-data}
+        target: /app/data
+      - type: bind
+        source: ${ILFA_LOG_DIR:-logs}
+        target: /app/logs
+      - type: bind
+        source: ${ILFA_ARTIFACTS_DIR:-artifacts}
+        target: /app/artifacts
+      - type: bind
+        source: ${ILFA_ARTIFACTS_DIR:-artifacts}/ml
+        target: ${ML_ARTIFACTS_DIR:-/app/artifacts/ml}
+    command: ["python", "-m", "backend.app.etl.watcher", "--data", "/app/data"]
+
+  dispatcher:
+    env_file: .env
+    build: ./backend
+
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${PGDATABASE:-ilfa}
+      PGUSER: ${PGUSER:-postgres}
+      PGPASSWORD: ${PGPASSWORD:-ilfa_pass}
+      MESSAGING_DRY_RUN: ${MESSAGING_DRY_RUN:-true}
+      MESSAGING_TEST_EMAILS: ${MESSAGING_TEST_EMAILS:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_BLOCK_FOREIGN_DOMAINS: ${SMTP_BLOCK_FOREIGN_DOMAINS:-false}
+      SMTP_ALLOWED_HOSTS: ${SMTP_ALLOWED_HOSTS:-smtp.yandex.ru,smtp.mail.ru,smtp.timeweb.ru}
+      TG_PRIVACY_MODE: ${TG_PRIVACY_MODE:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      TG_BOT_TOKEN: ${TG_BOT_TOKEN:-}
+      MESSAGING_TEST_TELEGRAM_PATIENT_ID: ${MESSAGING_TEST_TELEGRAM_PATIENT_ID:-}
+      MESSAGING_TELEGRAM_TEST_BUILD: ${MESSAGING_TELEGRAM_TEST_BUILD:-false}
+      TG_CONSENT_VERSION: ${TG_CONSENT_VERSION:-v1.0-2026-12}
+      MAX_BOT_TOKEN: ${MAX_BOT_TOKEN:-}
+      SMS_RU_API_ID: ${SMS_RU_API_ID:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    command: ["python","-m","backend.app.messaging.dispatcher"]
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    ports:
+      - "127.0.0.1:${ILFA_FRONTEND_PORT:-3000}:80"
+
+  telegram:
+    profiles: ["telegram"]
+    build:
+      context: ./ILFA-Telegram
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      ILFA_TELEGRAM_MODE: ${ILFA_TELEGRAM_MODE:-clinic}
+      TG_PRIVACY_MODE: ${TG_PRIVACY_MODE:-}
+      ILFA_TELEGRAM_TOKEN: ${TG_BOT_TOKEN:-}
+      MESSAGING_DRY_RUN: ${MESSAGING_DRY_RUN:-true}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
+      MESSAGING_TEST_TELEGRAM_PATIENT_ID: ${MESSAGING_TEST_TELEGRAM_PATIENT_ID:-}
+      MESSAGING_TELEGRAM_TEST_BUILD: ${MESSAGING_TELEGRAM_TEST_BUILD:-false}
+      ILFA_BOT_ADMIN_CHAT_ID: ${ILFA_BOT_ADMIN_CHAT_ID:-}
+      ILFA_BOT_STATE_DIR: /state
+      ILFA_BOT_DSN: host=db port=5432
+      PGDATABASE: ${PGDATABASE:-ilfa}
+      PGUSER: ${PGUSER:-postgres}
+      PGPASSWORD: ${PGPASSWORD:-ilfa_pass}
+      TG_CONSENT_VERSION: ${TG_CONSENT_VERSION:-v1.0-2026-12}
+    volumes:
+      - ilfa_telegram_state:/state
+
+volumes:
+  ilfa_pgdata:
+  ilfa_telegram_state:

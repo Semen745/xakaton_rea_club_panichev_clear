@@ -1,0 +1,15 @@
+node_modules
+dist
+.vite
+**/__pycache__
+.pytest_cache
+.venv
+.env
+.env.*
+data
+*.xls
+*.xlsx
+*.rar
+*.zip
+*.sqlite3
+*.log
