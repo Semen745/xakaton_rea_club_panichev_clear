@@ -4,7 +4,7 @@ from datetime import datetime,timedelta,time
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-CHANNELS=('telegram','email','sms')
+CHANNELS=('telegram',)
 
 
 def email_fingerprint(email):
@@ -86,10 +86,7 @@ def candidates(c,preferred='auto', *, test_telegram=False):
         return ['telegram'] if telegram else []
     if not c['consent_pdn'] or not c['consent_marketing']:
         return []
-    valid={'telegram':telegram,
-           'email':c['email'] and c['email_status']=='VALID','sms':c['phone']}
-    order=[preferred if preferred!='auto' else c['preferred_channel'],*CHANNELS]
-    return [k for k in dict.fromkeys(order) if valid.get(k) and k not in c['opt_out_channels']]
+    return ['telegram'] if telegram else []
 
 def quiet_until(now,tz,start,end):
     local=now.astimezone(ZoneInfo(tz))

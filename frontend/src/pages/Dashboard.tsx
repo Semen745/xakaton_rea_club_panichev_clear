@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { EChartsOption } from 'echarts';
-import { Wallet, ReceiptText, Users, ShieldAlert, ChartColumn, ChartBar, SlidersHorizontal } from 'lucide-react';
+import { Wallet, ReceiptText, Users, ShieldAlert, ChartColumn, ChartBar, SlidersHorizontal, CalendarDays } from 'lucide-react';
 import { api, fmtRub } from '../api/client';
 import type { Journey, MonthlyPoint, ServiceTransition } from '../api/types';
 import type { VisitPeriod } from './roiModel';
@@ -110,7 +110,7 @@ export function Dashboard({ onSegment, onJourney, onTransition }: {
     <div className="page-heading"><div><h1>Дашборд руководителя</h1><p>{shown?.period ? [shown.period.date_from, shown.period.date_to].map(day=>day.split('-').reverse().join('.')).join(' — ') : months.length ? monthCaption(months[0].month) + ' — ' + monthCaption(end) : 'Пока нет визитов'}{p.is_demo_mode && ' · Демоданные'}</p></div>
       <label className="filter"><SlidersHorizontal size={16}/><select aria-label="Категория услуг" value={category} onChange={e=>pick(e.target.value)}>
       <option value="">Все направления</option>{p.categories.map(c=><option key={c.category}>{c.category}</option>)}</select></label></div>
-    <form className="route-tabs" onSubmit={event=>{
+    <form className="overview-period" aria-labelledby="overview-period-title" onSubmit={event=>{
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const start = String(fields.get('from') ?? '');
@@ -121,13 +121,23 @@ export function Dashboard({ onSegment, onJourney, onTransition }: {
       }
       setPeriodError('');
       setPeriod({date_from:start,date_to:finish});
-    }} onReset={()=>{setPeriod(undefined);setPeriodError('');}}>
-      <label>С <input type="date" name="from" required/></label>
-      <label>По <input type="date" name="to" required/></label>
-      <button type="submit">Применить период</button>
-      {period && <button type="reset">Вся история</button>}
+    }} onChange={()=>{if(periodError)setPeriodError('');}} onReset={()=>{setPeriod(undefined);setPeriodError('');}}>
+      <div className="overview-period-title">
+        <span className="overview-period-icon"><CalendarDays size={18} aria-hidden="true"/></span>
+        <span id="overview-period-title">Период визитов</span>
+      </div>
+      <div className="overview-period-dates">
+        <label>Дата начала<input type="date" name="from" required/></label>
+        <label>Дата окончания<input type="date" name="to" required
+          aria-invalid={periodError ? true : undefined}
+          aria-describedby={periodError ? 'overview-period-error' : undefined}/></label>
+      </div>
+      <div className="overview-period-actions">
+        <button type="submit">Применить период</button>
+        {period && <button type="reset">Вся история</button>}
+      </div>
+      {periodError && <p className="overview-period-error" id="overview-period-error" role="alert">{periodError}</p>}
     </form>
-    {periodError && <p role="alert">{periodError}</p>}
     {view.isError && <p role="status">Не удалось обновить выбранную категорию. <button type="button" className="ex-link" onClick={()=>view.refetch()}>Повторить</button></p>}
     <div className="kpi-grid">{kpis.map(({label,value,detail,icon:Icon,hint},i)=><article className={'kpi kpi-' + i} key={label} title={hint}>
       <div><span>{label}</span><Icon size={17}/></div><strong>{value}</strong><small>{detail}</small></article>)}</div>

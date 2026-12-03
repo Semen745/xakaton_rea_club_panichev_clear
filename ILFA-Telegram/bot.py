@@ -1,9 +1,12 @@
-"""Telegram notifications for the fictional profiles in an ILFA build."""
+"""ILFA patient cabinet and Telegram reminders in clinic and demo modes."""
 
 import json
 import logging
 import os
+from datetime import timezone
+from html import escape
 from pathlib import Path
+from zoneinfo import ZoneInfo
 import re
 import secrets
 import sqlite3
@@ -25,29 +28,48 @@ ADMIN_PANEL = "📊 Обзор бота"
 FAMILY = "👨‍👩‍👧 Моя семья"
 CHILDREN = {"Соколова Анна": "Демо пациент 1", "Соколов Илья": "Демо пациент 2"}
 CLINIC = "🏥 Клиника и запись"
-VISITS = "🗓 Последние визиты"
-HOME = "🏠 Главное меню"
-BOOK = "📅 Запись на приём"
-CONTACTS = "📍 Адрес и телефон"
-FAQ = {
-    "Как добавить ребёнка?": "Откройте «Моя семья» и нажмите на имя. Для второго ребёнка повторите этот шаг.",
-    "Где моё напоминание?": "В «Моих уведомлениях» проверьте подключённый профиль. Напоминание появится после одобрения в Ильфе. Кнопка «Проверить уведомления» пришлёт пример сразу.",
-    "Как связаться с поддержкой?": "По вопросам работы бота напишите @titooooo07.",
+HOME = "Главное меню"
+BOOK = "Записаться на приём"
+CONTACTS = "Связаться с клиникой"
+PROFILE = "Мой профиль"
+REMINDERS = "Мои напоминания"
+VISITS = "История визитов"
+NEXT_STEP = "Рекомендованный шаг"
+CONNECT = "Подключить профиль"
+SHARE_CONTACT = "Поделиться телефоном"
+TURN_OFF = "Отключить напоминания"
+CONFIRM_STOP = "Подтвердить отключение"
+DEMO_PROFILES = "Выбрать демопрофиль"
+BOOK_LABELS = (BOOK, "Записаться", "📅 Запись на приём")
+CONTACT_LABELS = (CONTACTS, "Контакты", "📍 Адрес и телефон")
+VISIT_LABELS = (VISITS, "🗓 Последние визиты")
+HOME_LABELS = (HOME, "🏠 Главное меню")
+MOSCOW = ZoneInfo("Europe/Moscow")
+CLINIC_WEBSITE = "https://ilfa-dent.ru/"
+VISIT_REASONS = {
+    "WARRANTY_OR_CONTROL": "Контроль, гарантия или осмотр",
+    "FREE_CONSULT": "Бесплатная консультация",
+    "PAYMENT_OR_DOCS": "Оплата или документы",
+    "CANCELLED_OR_RESCHEDULED": "Запись отменена или перенесена",
+    "NO_SHOW": "Визит не состоялся",
+}
+TRIGGER_ACTIONS = {
+    "IMPLANT_NO_CROWN": "Согласовать контроль после установки импланта",
+    "ORTHO_CONTROL": "Согласовать контрольный приём у ортодонта",
+    "ENDO_FOLLOWUP": "Согласовать осмотр после лечения каналов",
+    "DIAG_NO_TREATMENT": "Обсудить с врачом план лечения",
+    "HYGIENE_OVERDUE": "Согласовать визит на профессиональную гигиену",
+    "PERIO_SUPPORT": "Согласовать контрольный пародонтологический осмотр",
+    "KIDS_CHECKUP": "Согласовать профилактический детский осмотр",
 }
 
-MENU = {
-    "keyboard": [
-        [{"text": CONNECT_DEMO}, {"text": OTHER_PROFILE}],
-        [{"text": FAMILY}, {"text": VISITS}],
-        [{"text": CLINIC}],
-        [{"text": TEST_NOTICE}],
-        [{"text": STATUS}, {"text": STOP}],
-        [{"text": SHOW_HELP}],
-    ],
-    "resize_keyboard": True,
-    "is_persistent": True,
-    "input_field_placeholder": "Выберите действие или напишите «Демо 2»",
-}
+
+def keyboard(*rows):
+    return {"keyboard": [[button if isinstance(button, dict) else {"text": button} for button in row]
+                         for row in rows], "resize_keyboard": True, "is_persistent": True}
+
+
+MENU = keyboard((BOOK,), (REMINDERS, PROFILE), (CONTACTS,))
 COMMANDS = [
     {"command": "start", "description": "Открыть меню"},
     {"command": "link", "description": "Подключить демопрофиль"},
@@ -60,34 +82,128 @@ ADMIN_MENU = {**MENU, "keyboard": [[{"text": ADMIN_PANEL}], *MENU["keyboard"]]}
 
 
 def choices(*labels):
-    return {**MENU, "keyboard": [[{"text": label}] for label in (*labels, HOME)]}
+    return keyboard(*((label,) for label in (*labels, HOME)))
 
 
 def public_link(value):
     try:
         parsed = urlsplit(value or "")
         host = parsed.hostname or ""
-        if parsed.scheme == "https" and "." in host and not host.endswith(".invalid") and not parsed.username:
+        if (parsed.scheme == "https" and "." in host and not parsed.username and not parsed.password
+                and host not in ("example.com", "example.org", "example.net")
+                and not host.endswith((".invalid", ".example", ".test", ".localhost", ".local"))):
             return value
     except ValueError:
         pass
     return ""
 
-HELP = (
-    "Это демобот «Ильфы». Нажмите «Подключить Демо 1», затем «Проверить уведомления».\n\n"
-    "Для другого номера нажмите «Другой профиль». «Мои уведомления» показывает текущий профиль. "
-    "«Отключить» останавливает напоминания. Если кнопки скрыты, откройте клавиатуру "
-    "бота рядом с полем ввода или отправьте /start.\n\n"
-    "Для напоминаний о детях выберите «Моя семья».\n\nНужна помощь с ботом? Напишите @titooooo07."
-)
-PROFILE_HELP = "Напишите название из «Ильфы», например «Демо 2». Можно выбрать только вымышленный профиль."
-TEST_MESSAGE = "✅ Проверка прошла. Так в этом чате будут появляться уведомления от «Ильфы»."
-WELCOME = (
-    "Здравствуйте! Это бот стоматологической клиники «Ильфа».\n\n"
-    "🏥 Клиника и запись — адрес, телефон и онлайн-запись на сайте.\n"
-    "👨‍👩‍👧 Моя семья — напоминания на примере вымышленных детских профилей.\n\n"
-    "Выберите нужный раздел в меню ниже."
-)
+def card(title, *sections):
+    return "\n\n".join((f"<b>{escape(title, quote=False)}</b>",
+                         *(escape(part.strip(), quote=False) for part in sections if part and part.strip())))
+
+
+def booking_reply(name, url, phone):
+    link = public_link(url)
+    if link:
+        contact = f"Регистратура: {phone}" if phone else ""
+        text = card("Запись на приём", f"{name}. Выберите удобное время на сайте клиники.", contact)
+        return text, {"inline_keyboard": [[{"text": "Открыть онлайн-запись", "url": link}]]}
+    detail = f"Позвоните в регистратуру: {phone}" if phone else "Клиника пока не указала способ записи."
+    return card("Запись на приём", name, detail), MENU
+
+
+def contacts_text(name, address, phone, support=None):
+    rows = (("Адрес", address), ("Регистратура", phone), ("Сайт", CLINIC_WEBSITE), ("Поддержка", support))
+    contacts = "\n".join(f"{label}: {value}" for label, value in rows if value)
+    return card(name, contacts)
+
+
+def patient_profile(db, patient_id, chat_id, *, policy_ready, test_build, test_patient_ids):
+    row = db.execute("""
+        SELECT p.full_name_norm, p.birth_date, c.phone,
+               (SELECT max(v.visit_date) FROM ilfa.visits v
+                WHERE v.patient_id = p.patient_id AND v.visit_date <= CURRENT_DATE
+                  AND COALESCE(v.empty_reason_code, '') NOT IN
+                      ('CANCELLED_OR_RESCHEDULED', 'NO_SHOW', 'PAYMENT_OR_DOCS'))
+        FROM ilfa.patients p
+        JOIN ilfa.patient_contacts_private c USING (patient_id)
+        WHERE p.patient_id = %s AND c.id_telegram = %s
+          AND c.tg_bot_started AND c.telegram_consent_given AND c.telegram_status = 'ACTIVE'
+          AND NOT 'telegram' = ANY(c.opt_out_channels)
+          AND ((NOT p.is_demo AND %s AND c.consent_pdn AND c.consent_marketing
+                AND c.phone_verified_on IS NOT NULL AND c.phone IS NOT NULL)
+               OR (%s AND p.is_demo)
+               OR (p.identity_source = 'telegram-link-test' AND p.patient_id::text = ANY(%s)))
+    """, (patient_id, chat_id, policy_ready, test_build, test_patient_ids)).fetchone()
+    if row is None:
+        return None
+
+    name, birthday, phone, last_visit = row
+    patient_name = name.strip().title() or "Не указано"
+    birth_label = f"{birthday:%d.%m.%Y}" if birthday else "Не указана"
+    phone_label = f"+7 ••• ••• {phone[-4:-2]} {phone[-2:]}" if phone else "Не указан"
+    last_visit_label = f"{last_visit:%d.%m.%Y}" if last_visit else "Пока нет записей"
+    return card(
+        "Мой профиль",
+        f"ФИО: {patient_name}\nНомер карточки: {patient_id}\nДата рождения: {birth_label}\nТелефон: {phone_label}",
+        f"Последний визит: {last_visit_label}\nНапоминания: включены",
+        "Если данные изменились, свяжитесь с клиникой.",
+    )
+
+
+def recent_visits(db, patient_ids, *, demo_only=False):
+    return db.execute("""
+        SELECT v.patient_id, v.visit_date, v.empty_reason_code, items.services
+        FROM ilfa.visits v
+        LEFT JOIN LATERAL (
+            SELECT ARRAY(
+                SELECT DISTINCT left(trim(s.raw_service_name), 120)
+                FROM ilfa.services_rendered s
+                WHERE s.visit_id = v.visit_id AND s.patient_id = v.patient_id AND trim(s.raw_service_name) <> ''
+                ORDER BY 1 LIMIT 3
+            ) AS services
+        ) items ON true
+        WHERE v.patient_id = ANY(%s) AND v.visit_date <= CURRENT_DATE
+          AND (NOT %s OR EXISTS (
+              SELECT 1 FROM ilfa.demo_patients d WHERE d.patient_id = v.patient_id
+          ))
+        ORDER BY v.visit_date DESC, v.visit_id DESC LIMIT 5
+    """, (patient_ids, demo_only)).fetchall()
+
+
+def visit_history(rows, profiles=None):
+    records = []
+    for patient_id, day, reason, services in rows:
+        title = f"{day:%d.%m.%Y}"
+        if profiles:
+            title += f" · {profiles[patient_id]}"
+        detail = "Услуги: " + "; ".join(services) if services else VISIT_REASONS.get(
+            reason, "В карточке нет сведений об услугах или причине визита."
+        )
+        records.append(f"{title}\n{detail}")
+    return card("История визитов", *(records or ["Записей о визитах пока нет."]))
+
+
+def recommended_step(db, patient_id):
+    row = db.execute("""
+        SELECT trigger_code, NULLIF(trim(next_best_service), ''), NULLIF(trim(trigger_reason), '')
+        FROM ilfa.patient_analytics_mart WHERE patient_id=%s
+    """, (patient_id,)).fetchone()
+    if not row:
+        return None, None
+    trigger, step, reason = row
+    return step or TRIGGER_ACTIONS.get(trigger), reason
+
+
+def cabinet_date(value):
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(MOSCOW).strftime("%d.%m.%Y")
+
+
+HELP = ("Для записи и контактов подключение не требуется. В «Моём профиле» можно выбрать "
+        "вымышленный профиль и проверить уведомления. Отправьте /start, чтобы вернуться в главное меню.")
+PROFILE_HELP = "Введите номер в форме «Демо 2». Доступны только вымышленные профили."
 NOTICE = "Ильфа: в демо-кабинете появилось новое одобренное напоминание."
 DEMO_NAME = re.compile(r"демо(?: пациент)? ([1-9][0-9]{0,11})", re.IGNORECASE)
 
@@ -127,8 +243,14 @@ class Telegram:
             )
         return result["result"]
 
-    def send(self, chat_id, text, menu=MENU):
-        self.call("sendMessage", chat_id=chat_id, text=text, reply_markup=menu)
+    def send(self, chat_id, text, menu=MENU, *, private=False):
+        params = {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
+                  "link_preview_options": {"is_disabled": True}}
+        if private:
+            params["protect_content"] = True
+        if menu is not None:
+            params["reply_markup"] = menu
+        self.call("sendMessage", **params)
 
 
 class ClinicBot:
@@ -170,27 +292,30 @@ class ClinicBot:
         input_text = (message.get("text") or "").strip()
         parts = input_text.split(maxsplit=1)
         command = parts[0].split("@", 1)[0].lower() if parts else ""
-        menu = {"keyboard": [[{"text": "Поделиться телефоном", "request_contact": True}],
-                             [{"text": "Контакты"}, {"text": "Записаться"}]], "resize_keyboard": True}
+        menu = MENU
+        private = False
+        link_menu = keyboard(({"text": SHARE_CONTACT, "request_contact": True},), (CONTACTS, HOME))
         with self.connection() as db:
-            address, phone, booking, support, privacy = db.execute(
-                """SELECT clinic_address,clinic_phone,booking_url,support_contact,privacy_policy_url
+            name, address, phone, booking, support, privacy = db.execute(
+                """SELECT clinic_name,clinic_address,clinic_phone,booking_url,support_contact,privacy_policy_url
                    FROM ilfa.clinic_settings WHERE singleton""").fetchone()
+            ready = self.policy_ready(privacy)
             subscription = db.execute("""SELECT c.patient_id,
                     (%s OR (c.consent_pdn AND c.consent_marketing AND %s)
-                      OR (p.identity_source='telegram-link-test' AND p.patient_id::text=ANY(%s))) AS can_view
+                      OR (p.identity_source='telegram-link-test' AND p.patient_id::text=ANY(%s))) AS can_view,
+                    ((c.consent_pdn AND c.consent_marketing AND %s)
+                      OR (%s AND p.is_demo)
+                      OR (p.identity_source='telegram-link-test' AND p.patient_id::text=ANY(%s))) AS can_read_letter
                 FROM ilfa.patient_contacts_private c
                 JOIN ilfa.patients p USING(patient_id)
                 WHERE c.id_telegram=%s AND (NOT p.is_demo OR %s)
                 AND c.tg_bot_started AND c.telegram_status='ACTIVE' AND c.telegram_consent_given
                 AND NOT 'telegram'=ANY(c.opt_out_channels)""",
-                                 (test_build, self.policy_ready(privacy), self.test_patient_ids, chat_id, test_build)).fetchone()
+                                 (test_build, ready, self.test_patient_ids,
+                                  ready, test_build, self.test_patient_ids,
+                                  chat_id, test_build)).fetchone()
             patient = subscription[:1] if subscription and subscription[1] and not neutral else None
-            if subscription and not patient:
-                menu["keyboard"] = [menu["keyboard"][1], [{"text": "/stop"}]]
-            if patient:
-                menu["keyboard"] = self.connected_keyboard(menu["keyboard"][1])
-            if command == "/stop":
+            if command == "/stop" or input_text == CONFIRM_STOP:
                 db.execute("SELECT pg_advisory_xact_lock(%s)", (chat_id,))
                 db.execute("""UPDATE ilfa.tg_link_tokens SET expires_at=now()
                     WHERE chat_id=%s AND used_at IS NULL AND expires_at>now()""", (chat_id,))
@@ -202,8 +327,12 @@ class ClinicBot:
                     WHERE id_telegram=%s AND telegram_status='ACTIVE' RETURNING patient_id)
                     INSERT INTO ilfa.telegram_consent_log(patient_id,telegram_chat_id,action,consent_version)
                     SELECT patient_id,%s,'REVOKED_BY_USER',%s FROM changed""", (chat_id, chat_id, self.consent_version))
-                menu = {"remove_keyboard": True}
-                text = "Напоминания отключены."
+                text = card("Напоминания отключены", "Подключить их снова можно в «Моём профиле».")
+            elif input_text in (TURN_OFF, STOP) and subscription:
+                text = card("Отключить напоминания?", "Клиника перестанет присылать их в этот чат. Подписку можно восстановить в профиле.")
+                menu = choices(CONFIRM_STOP, PROFILE)
+            elif input_text in (TURN_OFF, STOP):
+                text = card("Напоминания уже отключены", "Управление подпиской доступно в «Моём профиле».")
             elif command in ("/agree", "/decline") or input_text in (self.AGREE_BUTTON, self.DECLINE_BUTTON):
                 accepted = command == "/agree" or input_text == self.AGREE_BUTTON
                 db.execute("SELECT pg_advisory_xact_lock(%s)", (chat_id,))
@@ -211,18 +340,15 @@ class ClinicBot:
                     WHERE chat_id=%s AND method='phone_share' AND used_at IS NULL AND expires_at>now()
                     ORDER BY expires_at DESC, token_hash LIMIT 1""", (chat_id,)).fetchone()
                 if len(parts) > 1 and command in ("/agree", "/decline"):
-                    text = "Используйте кнопки бота или команду без кода."
+                    text = card("Подтверждение подключения", "Выберите кнопку под сообщением или отправьте команду без кода.")
                 elif pending:
                     text = self.finish(db, chat_id, pending[0], accepted)
-                    if text == "Напоминания подключены." and not subscription:
-                        clinic_buttons = menu["keyboard"][1]
-                        menu["keyboard"] = (self.connected_keyboard(clinic_buttons) if test_build and not neutral
-                                            else [clinic_buttons, [{"text": "/stop"}]])
                 elif subscription and accepted:
-                    text = "Напоминания уже подключены."
+                    text = card("Напоминания уже подключены", "Откройте «Мои напоминания», чтобы проверить подписку.")
                 else:
-                    text = "Нажмите «Поделиться телефоном» и подтвердите подключение."
-            elif message.get("contact"):
+                    text = card("Подключение профиля", "Поделитесь телефоном и подтвердите подключение.")
+                    menu = link_menu
+            elif message.get("contact") and not subscription:
                 contact = message["contact"]
                 digits = re.sub(r"\D", "", contact.get("phone_number", ""))
                 if len(digits) == 11 and digits.startswith("8"):
@@ -238,7 +364,8 @@ class ClinicBot:
                 db.execute("SELECT pg_advisory_xact_lock(%s)", (chat_id,))
                 self.expire_phone_requests(db, chat_id)
                 if len(rows) != 1 or (not test_build and rows[0][1] is None):
-                    text = "Попросите сотрудника клиники проверить номер в карточке."
+                    text = card("Номер не удалось подтвердить", "Попросите клинику проверить номер в вашей карточке. После этого поделитесь номером ещё раз.")
+                    menu = link_menu
                 else:
                     patient_id, _, identity_source, clinic_consent = rows[0]
                     is_test = test_build or self.is_test_patient(patient_id, identity_source)
@@ -254,34 +381,79 @@ class ClinicBot:
                                (self.digest(token), patient_id, chat_id))
                     menu = {"keyboard": [[{"text": self.AGREE_BUTTON}, {"text": self.DECLINE_BUTTON}]],
                             "one_time_keyboard": True, "resize_keyboard": True}
-                    text = self.phone_consent(privacy, is_test and not neutral,
-                                              not neutral and clinic_consent and self.policy_ready(privacy))
+                    text = self.phone_consent(privacy, is_test and not neutral, not neutral and clinic_consent and ready)
             elif command == "/id":
-                text = f"Ваш Telegram ID: {chat_id}."
-            elif command == "/status":
-                text = "Напоминания подключены." if subscription else "Напоминания не подключены."
-            elif parts and message["text"] == "Контакты":
-                text = "\n".join(value for value in (address, phone, support) if value) or "Контакты уточняются."
-            elif parts and message["text"] == "Записаться":
-                text = public_link(booking) or phone or "Запись уточняется в регистратуре."
-            elif patient and parts and message["text"] == "История визитов":
-                dates = db.execute("""SELECT DISTINCT visit_date FROM ilfa.visits WHERE patient_id=%s
-                                      AND visit_date<=CURRENT_DATE ORDER BY visit_date DESC LIMIT 5""", patient).fetchall()
-                text = "\n".join(f"{row[0]:%d.%m.%Y}" for row in dates) or "Прошедших визитов пока нет."
-            elif patient and parts and message["text"] == "Рекомендованный шаг":
-                row = db.execute("SELECT next_best_service FROM ilfa.patient_analytics_mart WHERE patient_id=%s", patient).fetchone()
-                text = (row[0] if row and row[0] else "Уточните следующий шаг в клинике.")
-                if public_link(booking):
-                    text += "\n" + booking
+                text = card("Ваш Telegram ID", str(chat_id))
+            elif input_text in BOOK_LABELS:
+                text, menu = booking_reply(name, booking, phone)
+            elif input_text in CONTACT_LABELS or input_text == CLINIC:
+                text = contacts_text(name, address, phone, support)
+                menu = choices(BOOK)
+            elif input_text in (CONNECT, SHARE_CONTACT) and not subscription:
+                text = card("Подключение профиля", "Нажмите «Поделиться телефоном». Мы сверим номер с карточкой клиники и попросим подтвердить подписку.")
+                menu = link_menu
+            elif input_text == PROFILE:
+                if patient:
+                    profile = patient_profile(db, patient[0], chat_id, policy_ready=ready,
+                                              test_build=test_build, test_patient_ids=self.test_patient_ids)
+                    text = profile or card("Мой профиль", "Профиль подключён. Напоминания включены.",
+                                           "Чтобы открыть данные карточки в боте, уточните у клиники условия доступа.")
+                    private = profile is not None
+                    step, _ = recommended_step(db, patient[0])
+                    actions = [VISITS, REMINDERS, CONTACTS, TURN_OFF]
+                    if step:
+                        actions.insert(1, NEXT_STEP)
+                    menu = choices(*actions)
+                elif subscription:
+                    text = card("Мой профиль", "Общие уведомления включены.", "За сведениями о визитах обратитесь в клинику.")
+                    menu = choices(REMINDERS, TURN_OFF)
+                else:
+                    text = card("Мой профиль", "Подключите профиль, чтобы получать напоминания клиники.")
+                    menu = choices(CONNECT, CONTACTS)
+            elif command == "/status" or input_text in (REMINDERS, STATUS):
+                text, menu = self.reminders(db, subscription, neutral)
+                private = bool(subscription and subscription[2] and not neutral)
+            elif patient and input_text in VISIT_LABELS:
+                private = True
+                text = visit_history(recent_visits(db, [patient[0]]))
+                menu = choices(BOOK, PROFILE)
+            elif patient and input_text == NEXT_STEP:
+                private = True
+                step, reason = recommended_step(db, patient[0])
+                if step:
+                    text = card("Рекомендованный шаг", step, f"По истории визитов: {reason}" if reason else "")
+                    menu = choices(BOOK, CONTACTS, PROFILE)
+                else:
+                    text = card("Рекомендованный шаг", "В карте пока нет рекомендации. Если нужен совет о следующем визите, свяжитесь с клиникой.")
+                    menu = choices(CONTACTS, PROFILE)
+            elif input_text in (*VISIT_LABELS, NEXT_STEP):
+                text = card("Сведения о визитах", "За подробностями можно обратиться в клинику.")
+                menu = choices(CONTACTS, PROFILE)
             else:
-                text = ("Здравствуйте! Выберите раздел в меню." if subscription else
-                        "Здравствуйте! Нажмите «Поделиться телефоном», чтобы подключить напоминания.")
-        self.telegram.call("sendMessage", chat_id=chat_id, text=text, reply_markup=menu)
+                status = ("Напоминания включены." if subscription else
+                          "Чтобы получать напоминания, подключите профиль.")
+                text = card(name, status, "Что хотите сделать?")
+                if not subscription:
+                    menu = keyboard(*MENU["keyboard"], (CONNECT,))
+        self.telegram.send(chat_id, text, menu, private=private)
 
     @staticmethod
-    def connected_keyboard(clinic_buttons):
-        return [[{"text": "История визитов"}, {"text": "Рекомендованный шаг"}],
-                clinic_buttons, [{"text": "/stop"}]]
+    def reminders(db, subscription, neutral):
+        if not subscription:
+            return (card("Мои напоминания", "Напоминания отключены. Подключите профиль, чтобы получать их в этом чате."),
+                    choices(CONNECT, BOOK))
+        menu = choices(BOOK, PROFILE)
+        if neutral or not subscription[2]:
+            return card("Мои напоминания", "Общие уведомления включены. Подробности можно уточнить в клинике."), choices(CONTACTS, PROFILE)
+        row = db.execute("""SELECT updated_at, NULLIF(trim(final_text), '')
+            FROM ilfa.communications_cache
+            WHERE patient_id=%s AND status IN ('APPROVED','SENT')
+            ORDER BY updated_at DESC, msg_id DESC LIMIT 1""", (subscription[0],)).fetchone()
+        if not row:
+            return card("Мои напоминания", "Напоминания включены. Одобренных напоминаний пока нет."), menu
+        day, body = row
+        detail = body or "Подробности можно уточнить в клинике."
+        return card("Последнее напоминание", cabinet_date(day), detail), menu
 
     @staticmethod
     def expire_phone_requests(db, chat_id):
@@ -291,26 +463,20 @@ class ClinicBot:
 
     @staticmethod
     def policy_ready(privacy):
-        if not public_link(privacy):
-            return False
-        host = urlsplit(privacy).hostname
-        return (host not in ("example.com", "example.org", "example.net")
-                and not host.endswith((".example", ".invalid", ".test", ".localhost", ".local")))
+        return bool(public_link(privacy))
 
     @staticmethod
     def phone_consent(privacy, is_test, can_view):
+        footer = "Отключить уведомления можно командой /stop."
         if is_test:
-            return ("Номер подтверждён. Подключить тестовые напоминания в этом чате? "
-                    "Их можно отключить командой /stop.")
+            return card("Номер подтверждён", "Подключить тестовые напоминания в этом чате?", footer)
         if not can_view:
-            return ("Номер подтверждён. Нажмите «Подключить напоминания», чтобы разрешить "
-                    "сохранить привязку этого Telegram-чата и присылать общие уведомления клиники. "
-                    "Сведения о визитах и лечении в таких уведомлениях не указываются. "
-                    "Чтобы отключить уведомления, отправьте /stop.")
-        return ("Номер подтверждён. Нажмите «Подключить напоминания», чтобы разрешить "
-                "клинике использовать ваш Telegram ID для отправки писем и напоминаний в этот чат. "
-                "Их можно отключить командой /stop. "
-                f"Политика обработки данных: {privacy}")
+            return card("Номер подтверждён",
+                        "Нажмите «Подключить напоминания», чтобы разрешить привязать этот чат и получать общие уведомления клиники.",
+                        "В таких уведомлениях нет сведений о визитах или лечении.", footer)
+        return card("Номер подтверждён",
+                    "Нажмите «Подключить напоминания», чтобы разрешить клинике использовать ваш Telegram ID для писем и напоминаний в этом чате.",
+                    footer, f"Политика обработки данных: {privacy}")
 
     @staticmethod
     def digest(token):
@@ -328,15 +494,15 @@ class ClinicBot:
               AND used_at IS NULL AND expires_at>now()
             RETURNING patient_id,method""", (token_hash, chat_id)).fetchone()
         if not row:
-            return "Поделитесь телефоном заново и подтвердите подключение."
+            return card("Подтверждение истекло", "Поделитесь телефоном ещё раз и подтвердите подключение.")
         patient, method = row
         if method == "phone_share":
             self.expire_phone_requests(db, chat_id)
         if not accepted:
-            return "Напоминания не подключены."
+            return card("Подписка не оформлена", "Подключить напоминания можно позже в «Моём профиле».")
         existing = db.execute("SELECT patient_id FROM ilfa.patient_contacts_private WHERE id_telegram=%s", (chat_id,)).fetchone()
         if existing and existing[0] != patient:
-            return "Этот чат уже привязан. Обратитесь в клинику."
+            return card("Чат уже привязан", "Для изменения привязки обратитесь в клинику.")
         test_build = self.test_build_enabled()
         result = db.execute("""UPDATE ilfa.patient_contacts_private c SET id_telegram=%s,tg_bot_started=true,
             telegram_status='ACTIVE',telegram_consent_given=true,telegram_consent_at=now(),
@@ -350,10 +516,10 @@ class ClinicBot:
             AND (c.id_telegram IS NULL OR c.id_telegram=%s)
             RETURNING c.patient_id""", (chat_id, patient, test_build, test_build, test_build, test_build, chat_id)).fetchone()
         if not result:
-            return "Не удалось связать этот чат с проверенным номером. Поделитесь телефоном заново."
+            return card("Не удалось подключить профиль", "Поделитесь телефоном ещё раз. Если ошибка повторится, свяжитесь с клиникой.")
         db.execute("""INSERT INTO ilfa.telegram_consent_log(patient_id,telegram_chat_id,action,consent_version,link_method)
             VALUES (%s,%s,'GRANTED',%s,%s)""", (patient, chat_id, self.consent_version, method))
-        return "Напоминания подключены."
+        return card("Напоминания подключены", "Проверить подписку можно в разделе «Мои напоминания».")
 
 
     def run(self):
@@ -414,11 +580,7 @@ class Ilfa:
 
     def visits(self, patients):
         with self.connect() as db:
-            return db.execute(
-                """SELECT patient_id, visit_date FROM ilfa.visits JOIN ilfa.demo_patients USING (patient_id)
-                   WHERE patient_id = ANY(%s) AND visit_date <= CURRENT_DATE
-                   ORDER BY visit_date DESC, visit_id DESC LIMIT 5""", (patients,),
-            ).fetchall()
+            return recent_visits(db, patients, demo_only=True)
 
     def appointment_requests(self, since):
         with self.connect() as db:
@@ -491,11 +653,10 @@ class Bot:
                    LEFT JOIN (SELECT DISTINCT chat_id FROM recipients) s USING (chat_id)
                    WHERE v.chat_id != ?""", (chat_id,)
             ).fetchone()
-            self.telegram.send(chat_id, f"Обзор бота «Ильфа»\n\nПосетили бот · {total}\n"
-                               f"Включили напоминания · {active}", ADMIN_MENU)
+            self.telegram.send(chat_id, card("Обзор бота «Ильфа»", f"Посетили бот: {total}\nВключили напоминания: {active}"), ADMIN_MENU)
             return
         if command == "/id":
-            self.telegram.send(chat_id, f"Номер вашего личного чата: {chat_id}")
+            self.telegram.send(chat_id, card("Номер личного чата", str(chat_id)))
             return
         if chat_id != self.admin_id:
             with self.state:
@@ -504,58 +665,56 @@ class Bot:
                        VALUES (?, datetime('now', '+3 hours'), ?)""",
                     (chat_id, int(self.admin_id is not None)),
                 )
-        if command == "/start":
-            names = self.state.execute(
-                "SELECT name FROM recipients WHERE chat_id=? ORDER BY name", (chat_id,)
-            ).fetchall()
-            summary = "\n\n🔔 Напоминания включены: " + ", ".join(row[0] for row in names) if names else ""
-            self.telegram.send(chat_id, WELCOME + summary, ADMIN_MENU if chat_id == self.admin_id else MENU)
+        if command == "/start" or text in HOME_LABELS:
+            linked = self.state.execute("SELECT 1 FROM recipients WHERE chat_id=? LIMIT 1", (chat_id,)).fetchone()
+            status = "Демо-напоминания включены." if linked else "Подключите демопрофиль, чтобы попробовать напоминания."
+            menu = ADMIN_MENU if chat_id == self.admin_id else MENU
+            if not linked:
+                menu = {**menu, "keyboard": [*menu["keyboard"], [{"text": DEMO_PROFILES}]]}
+            self.telegram.send(chat_id, card("Ильфа · демо-кабинет", status, "Что хотите сделать?"), menu)
             return
         selected = next((name for name in CHILDREN if name.casefold() == text.casefold()), None)
-        if text == HOME:
-            self.telegram.send(chat_id, "Главное меню · выберите действие ниже.", ADMIN_MENU if chat_id == self.admin_id else MENU)
+        if text == PROFILE:
+            profiles = self.profiles(chat_id)
+            title = "Подключены: " + ", ".join(profiles.values()) if profiles else "Демопрофиль пока не подключён."
+            actions = (VISITS, DEMO_PROFILES, FAMILY, TEST_NOTICE, TURN_OFF) if profiles else (DEMO_PROFILES, FAMILY)
+            self.telegram.send(chat_id, card("Мой профиль", title), choices(*actions))
             return
-        if text == SHOW_HELP or command == "/help" or text in FAQ:
-            self.telegram.send(chat_id, FAQ.get(text, HELP), choices(*FAQ))
+        if text == DEMO_PROFILES:
+            self.telegram.send(chat_id, card("Выбор демопрофиля", PROFILE_HELP), choices(CONNECT_DEMO, OTHER_PROFILE, PROFILE))
             return
-        if text == CLINIC:
-            self.telegram.send(chat_id, "Клиника · что вы хотите узнать?", choices(BOOK, CONTACTS))
+        if text == SHOW_HELP or command == "/help":
+            self.telegram.send(chat_id, card("Помощь", HELP), choices(PROFILE, CONTACTS))
             return
-        if text in (BOOK, CONTACTS):
+        if text in BOOK_LABELS or text in CONTACT_LABELS or text == CLINIC:
             name, address, phone, url = self.ilfa.clinic() or ("Ильфа", None, None, None)
-            if text == BOOK:
-                link = public_link(url)
-                detail = (f"Выберите время на странице записи клиники:\n{link}" if link else
-                          f"Запись через регистратуру · {phone}" if phone else
-                          "Клиника пока не указала ссылку для записи или телефон регистратуры.")
+            if text in BOOK_LABELS:
+                reply, menu = booking_reply(name, url, phone)
             else:
-                detail = f"Адрес · {address or 'пока не указан'}\nРегистратура · {phone or 'номер пока не указан'}"
-            self.telegram.send(chat_id, f"{name}\n\n{detail}", choices(BOOK, CONTACTS))
+                reply, menu = contacts_text(name, address, phone), choices(BOOK)
+            self.telegram.send(chat_id, reply, menu)
             return
-        if text == VISITS:
-            profiles = dict(self.state.execute("SELECT patient_id, name FROM recipients WHERE chat_id=?", (chat_id,)))
+        if text in VISIT_LABELS:
+            profiles = self.profiles(chat_id)
             if profiles:
-                rows = self.ilfa.visits(list(profiles))
-                detail = "\n".join(f"{day:%d.%m.%Y} · {profiles[patient]}" for patient, day in rows)
-                reply = "Последние визиты · демо\n\n" + (detail or "У подключённых профилей пока нет прошедших визитов.")
+                reply = visit_history(self.ilfa.visits(list(profiles)), profiles)
             else:
-                reply = "Для истории визитов подключите демопрофиль или выберите ребёнка в разделе «Моя семья»."
-            self.telegram.send(chat_id, reply)
+                reply = card("История визитов", "Подключите демопрофиль или выберите ребёнка в разделе «Моя семья».")
+            self.telegram.send(chat_id, reply, choices(BOOK, PROFILE) if profiles else choices(DEMO_PROFILES))
             return
         if text == FAMILY or command == "/family":
             names = self.state.execute("SELECT name FROM family_children WHERE chat_id=? ORDER BY name", (chat_id,)).fetchall()
             connected = ", ".join(row[0] for row in names) or "пока никто"
             linked = {row[0] for row in names}
             actions = [f"Убрать · {name}" if name in linked else name for name in CHILDREN]
-            self.telegram.send(chat_id, f"Моя семья · демо\n\nПодключены: {connected}.\n\n"
-                               "Выберите ребёнка, чтобы подключить напоминания. "
-                               "Кнопка «Убрать» отключает семейную привязку в этом чате.", choices(*actions))
+            self.telegram.send(chat_id, card("Моя семья · демо", f"Подключены: {connected}.",
+                               "Выберите ребёнка для подключения. Кнопка «Убрать» отключит его напоминания в этом чате."), choices(*actions))
             return
         if text.startswith("Убрать · ") and text[9:] in CHILDREN:
             child_name = text[9:]
             with self.state:
                 self.state.execute("DELETE FROM family_children WHERE chat_id=? AND name=?", (chat_id, child_name))
-            self.telegram.send(chat_id, f"{child_name} · семейная привязка отключена в этом чате.")
+            self.telegram.send(chat_id, card("Семейная подписка отключена", child_name), choices(FAMILY, PROFILE))
             return
         if selected:
             patient = self.ilfa.find(CHILDREN[selected])
@@ -564,30 +723,36 @@ class Bot:
                     self.state.execute("INSERT OR IGNORE INTO family_children VALUES (?, ?, ?)",
                                        (chat_id, patient[0], selected))
                     self.record_connection(chat_id, selected)
-                reply = (f"🔔 {selected}\nОдобренные напоминания для этого ребёнка придут сюда. "
-                         "Чтобы добавить ещё одного, снова откройте «Моя семья».")
+                reply = card("Семейная подписка подключена", selected,
+                             "Напоминания будут приходить в этот чат.")
             else:
-                reply = f"Демопрофиль для «{selected}» пока не загружен в Ильфу. Обратитесь к @titooooo07."
-        elif command == "/status" or text in (STATUS, "📋 Моя подписка"):
-            row = self.state.execute("SELECT name FROM subscriptions WHERE chat_id = ?", (chat_id,)).fetchone()
-            if row:
-                reply = (f"🔔 Уведомления включены для профиля «{row[0]}».\n\n"
-                         "Нажмите «📩 Проверить уведомления», чтобы получить пример, "
-                         "или «🔕 Отключить», чтобы остановить напоминания.")
-            else:
-                reply = "Уведомления отключены. Нажмите «🔔 Подключить Демо 1», чтобы их включить."
-            children = self.state.execute("SELECT name FROM family_children WHERE chat_id=? ORDER BY name", (chat_id,)).fetchall()
-            if children:
-                reply = (reply + "\n\n" if row else "") + "Напоминания о детях включены\n" + "\n".join("• " + r[0] for r in children)
-        elif command == "/stop" or text == STOP:
+                reply = card("Демопрофиль недоступен", selected, "Выберите другой профиль или обратитесь в поддержку.")
+        elif command == "/status" or text in (REMINDERS, STATUS, "📋 Моя подписка"):
+            profiles = self.profiles(chat_id)
+            if not profiles:
+                self.telegram.send(chat_id, card("Мои напоминания", "Демо-напоминания отключены."), choices(DEMO_PROFILES, PROFILE))
+                return
+            latest = {pid: approved for pid, _, approved in self.ilfa.latest(list(profiles))}
+            detail = "\n".join(f"{name} · {cabinet_date(latest[pid]) if pid in latest else 'пока без напоминаний'}"
+                               for pid, name in profiles.items())
+            self.telegram.send(chat_id, card("Мои напоминания · демо", detail), choices(BOOK, PROFILE))
+            return
+        elif text in (TURN_OFF, STOP):
+            self.telegram.send(chat_id, card("Отключить напоминания?", "Подписки всех демопрофилей в этом чате будут отключены."),
+                               choices(CONFIRM_STOP, PROFILE))
+            return
+        elif command == "/stop" or text == CONFIRM_STOP:
             with self.state:
                 self.state.execute("DELETE FROM subscriptions WHERE chat_id = ?", (chat_id,))
                 self.state.execute("DELETE FROM family_children WHERE chat_id = ?", (chat_id,))
-            reply = "Уведомления отключены."
+            reply = card("Уведомления отключены", "Выбрать демопрофиль заново можно в «Моём профиле».")
         elif command == "/test" or text == TEST_NOTICE:
-            reply = TEST_MESSAGE
+            self.telegram.send(chat_id, card("Тестовое уведомление", "Бот доставил сообщение в этот чат. Состояние подписки видно в «Моих напоминаниях»."),
+                               choices(REMINDERS, PROFILE))
+            return
         elif text == OTHER_PROFILE or (command == "/link" and not argument):
-            reply = PROFILE_HELP
+            self.telegram.send(chat_id, card("Другой демопрофиль", PROFILE_HELP), choices(DEMO_PROFILES, PROFILE))
+            return
         elif command == "/link" or text == CONNECT_DEMO or DEMO_NAME.fullmatch(text):
             if text == CONNECT_DEMO:
                 argument = "Демо 1"
@@ -595,12 +760,12 @@ class Bot:
                 argument = text
             match = DEMO_NAME.fullmatch(argument)
             if not match:
-                self.telegram.send(chat_id, PROFILE_HELP)
+                self.telegram.send(chat_id, card("Проверьте номер демопрофиля", PROFILE_HELP), choices(DEMO_PROFILES))
                 return
             name = f"Демо пациент {match[1]}"
             patient = self.ilfa.find(name)
             if patient is None:
-                reply = "Такого демопрофиля нет в подключённой базе. Проверьте номер в Ильфе."
+                reply = card("Демопрофиль не найден", "Проверьте номер профиля и попробуйте ещё раз.")
             else:
                 with self.state:
                     self.state.execute(
@@ -609,10 +774,15 @@ class Bot:
                         (chat_id, patient[0], name),
                     )
                     self.record_connection(chat_id, name)
-                reply = f"Уведомления включены для «{name}». Чтобы попробовать, нажмите «Проверить уведомления»."
+                reply = card("Демо-напоминания подключены", name, "Отправьте себе тестовое сообщение из «Моего профиля».")
         else:
-            reply = HELP
+            reply = card("Помощь", HELP)
         self.telegram.send(chat_id, reply)
+
+    def profiles(self, chat_id):
+        return dict(self.state.execute(
+            "SELECT patient_id, name FROM recipients WHERE chat_id=? ORDER BY name", (chat_id,)
+        ))
 
     def notify(self):
         subscriptions = self.state.execute("SELECT chat_id, patient_id, name, child FROM recipients").fetchall()
@@ -629,7 +799,7 @@ class Bot:
                                   delivery).fetchone():
                 continue
             try:
-                self.telegram.send(chat_id, f"Напоминание о ребёнке\n\n{name}\n{NOTICE}" if child else NOTICE)
+                self.telegram.send(chat_id, card("Новое напоминание · демо", name if child else "", NOTICE), menu=None)
             except TelegramError as error:
                 if error.code != 403:
                     raise
@@ -670,17 +840,17 @@ class Bot:
     def notify_appointments(self):
         since, = self.state.execute("SELECT since FROM appointment_monitor WHERE singleton=1").fetchone()
         for patient, requested in self.ilfa.appointment_requests(since):
-            recipients = [(chat, "patient", f"Демозаявка принята · {name}\nДата и время приёма ещё не назначены.")
+            recipients = [(chat, "patient", card("Заявка на приём · демо", name, "Заявка получена. Дата и время приёма ещё не назначены."))
                           for chat, name in self.state.execute(
                               "SELECT chat_id, name FROM recipients WHERE patient_id=?", (patient,))]
             if self.admin_id:
-                recipients.append((self.admin_id, "admin", f"Новая демозаявка на приём · профиль №{patient}."))
+                recipients.append((self.admin_id, "admin", card("Новая заявка на приём · демо", f"Профиль №{patient}")))
             for chat, role, text in recipients:
                 key = (chat, patient, requested.isoformat(), role)
                 if self.state.execute("SELECT 1 FROM appointment_delivery WHERE (chat_id,patient_id,requested_at,role)=(?,?,?,?)", key).fetchone():
                     continue
                 try:
-                    self.telegram.send(chat, text, ADMIN_MENU if role == "admin" else MENU)
+                    self.telegram.send(chat, text, ADMIN_MENU if role == "admin" else None)
                 except TelegramError as error:
                     if error.code != 403:
                         raise
@@ -701,9 +871,8 @@ class Bot:
             (self.admin_id,),
         ).fetchall()
         for number, seen, profile in rows:
-            reply = (f"Новый посетитель · №{number}\n\n"
-                     f"Первое обращение · {seen[:16]} МСК\n"
-                     f"Напоминания · {profile or 'пока не подключены'}")
+            reply = card("Новый посетитель · демо", f"Посетитель №{number}\nПервое обращение: {seen[:16]} МСК",
+                         f"Напоминания: {profile or 'пока не подключены'}")
             try:
                 self.telegram.send(self.admin_id, reply, ADMIN_MENU)
             except TelegramError as error:
@@ -719,8 +888,8 @@ class Bot:
         ).fetchall()
         for chat_id, number, profile in connections:
             try:
-                self.telegram.send(self.admin_id, f"🔔 Подключился новый пользователь · №{number}\n"
-                                   f"Включены напоминания для «{profile}».", ADMIN_MENU)
+                self.telegram.send(self.admin_id, card("Подключение напоминаний · демо",
+                                   f"Посетитель №{number}\nПрофиль: {profile}"), ADMIN_MENU)
             except TelegramError as error:
                 self.admin_retry_at = time.monotonic() + max(30, error.retry_after)
                 return
@@ -748,7 +917,7 @@ def main():
             if telegram.call("getWebhookInfo").get("url"):
                 raise SystemExit("Для этого токена активен webhook.")
             telegram.call("setMyCommands", scope={"type": "all_private_chats"}, commands=[
-                {"command": "start", "description": "Подключить напоминания"},
+                {"command": "start", "description": "Открыть личный кабинет"},
                 {"command": "agree", "description": "Подтвердить подключение после отправки номера"},
                 {"command": "id", "description": "Показать Telegram ID"},
                 {"command": "status", "description": "Проверить подключение"},

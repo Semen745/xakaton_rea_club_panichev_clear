@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Coins, ListFilter, Percent, Wallet } from 'lucide-react';
 import { api } from '../api/client';
 import { defaults, scenario, totals } from './roiModel';
 import type { Assumptions, CohortReport, VisitPeriod } from './roiModel';
+import type { RoiSnapshot } from '../components/assistantContext';
 import './Economics.css';
 
 const numbers = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
@@ -18,7 +19,7 @@ const triggers:Record<string,string> = {
 const fields = [
   {key:'lift',label:'Добавочный возврат',unit:'%',max:100,hint:'Доля аудитории, которая вернётся благодаря кампании сверх естественного возврата.'},
   {key:'margin',label:'Маржинальность услуг',unit:'%',max:100,hint:'Доля начислений после переменных затрат на оказание услуг.'},
-  {key:'contact',label:'Контакт с пациентом',unit:'₽',max:1000000,hint:'Ставка 65 ₽ включает около 45 ₽ за 3–4 минуты работы администратора, 15 ₽ за доставку и резерв на SMS или звонок, 5 ₽ за LLM и инфраструктуру. Email и Telegram сами по себе бесплатны.'},
+  {key:'contact',label:'Контакт с пациентом',unit:'₽',max:1000000,hint:'Ставка 65 ₽ — сценарная оценка затрат на один контакт с пациентом. Она включает время администратора, доставку и инфраструктуру. Можно указать свою сумму.'},
   {key:'fixed',label:'Расходы на платформу',unit:'₽',max:1000000000,hint:'Фиксированный бюджет, распределяемый между сегментами.'}
 ] as const;
 const segmentLabel = (segment: string) => segment === 'UNSEGMENTED' ? 'Без сегмента' : segment;
@@ -33,7 +34,7 @@ function recentVisitPeriod(dateTo: string, days: number): VisitPeriod {
   return {date_from: start.toISOString().slice(0, 10), date_to: dateTo};
 }
 
-function Worksheet({fullReport}:{fullReport:CohortReport}) {
+function Worksheet({fullReport,onAssistantRoi}:{fullReport:CohortReport;onAssistantRoi:(value:RoiSnapshot|null)=>void}) {
   const [periodChoice, setPeriodChoice] = useState<PeriodChoice>('all');
   const [customPeriod, setCustomPeriod] = useState<VisitPeriod | null>(null);
   const [periodDraft, setPeriodDraft] = useState(emptyPeriod);
@@ -85,6 +86,16 @@ function Worksheet({fullReport}:{fullReport:CohortReport}) {
   const budget = base.patients > 0 ? calc?.cost ?? null : null;
   const available = base.patients>0 && calc?.net!=null;
   const net = available ? calc!.net : null;
+  const {lift, margin, contact, fixed} = assumptions;
+  const dateFrom = shownPeriod?.date_from ?? null;
+  const dateTo = shownPeriod?.date_to ?? null;
+  useEffect(() => {
+    onAssistantRoi(valid && !periodLoading && !periodFailed ? {
+      patients:base.patients, checks:Math.max(0,base.checks), audience:audienceSize, lift, margin, contact, fixed,
+      date_from:dateFrom, date_to:dateTo, as_of:report.as_of, demo:report.demo,
+    } : null);
+  }, [onAssistantRoi, valid, periodLoading, periodFailed, base.patients, base.checks, audienceSize,
+    lift, margin, contact, fixed, dateFrom, dateTo, report.as_of, report.demo]);
   const segments = Array.from(new Set([...fullReport.rows.map(r=>r.segment), 'UNSEGMENTED'])).sort((a,b)=>a.localeCompare(b,'ru'));
   const codes = Array.from(new Set(fullReport.rows.map(r=>r.trigger).filter(Boolean))).sort();
   const triggerName = ({'*':'Клинический повод', segments:'Незавершённое лечение и спящие', top_risk:'Топ-500 по риску ML'} as Record<string,string>)[trigger] ?? (triggers[trigger] || trigger || 'Без повода');
@@ -225,8 +236,8 @@ function Worksheet({fullReport}:{fullReport:CohortReport}) {
   </div>;
 }
 
-export function RoiCalculator() {
+export function RoiCalculator({onAssistantRoi}:{onAssistantRoi:(value:RoiSnapshot|null)=>void}) {
   const query = useQuery({queryKey:['roi-cohorts'],queryFn:()=>api.getRoiCohorts()});
-  if (query.data) return <Worksheet fullReport={query.data}/>;
+  if (query.data) return <Worksheet fullReport={query.data} onAssistantRoi={onAssistantRoi}/>;
   return <section className="ex-panel"><h1>Экономика и ROI</h1>{query.isError?<><p role="alert">Не удалось загрузить аналитику пациентов.</p><button type="button" className="ex-action" onClick={()=>query.refetch()}>Повторить загрузку</button></>:<p role="status">Загружаем состав аудитории…</p>}</section>;
 }

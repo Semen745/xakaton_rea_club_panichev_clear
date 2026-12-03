@@ -1,10 +1,11 @@
 import { approveTelegramReminder, CommunicationDesk } from '../components/CommunicationDesk';
 import { llmReasons } from '../api/llmReasons';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, fmtRub } from '../api/client';
 import type { Journey, PatientDetail, QueueSort, ServiceTransition } from '../api/types';
 import { routes } from '../components/TreatmentRoute';
+import type { AssistantEditor, DraftContext } from '../components/assistantContext';
 import './Operations.css';
 import './Queue.css';
 
@@ -33,7 +34,7 @@ const PRICE_SOURCE = {
   unavailable: '',
 };
 const PAGE_SIZE = 30;
-const CHANNEL_NAMES: Record<string,string> = {TG:'Telegram', Mail:'Email', Tel:'Телефон'};
+const CHANNEL_NAMES: Record<string,string> = {TG:'Telegram', Tel:'Телефон'};
 
 function calendarDate(value:string) {
   return new Date(value.slice(0,10)+'T12:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
@@ -50,7 +51,10 @@ function RiskBadge({value, horizon, expanded = false}: {value: number | null | u
   </span>;
 }
 
-function LetterEditor({detail, edits, onPreview}:{detail:PatientDetail; edits:Map<number,string>; onPreview?:()=>void}) {
+function LetterEditor({detail, edits, onPreview, onAssistantEditor, openAssistant, showCard}:{
+  detail:PatientDetail; edits:Map<number,string>; onPreview?:()=>void;
+  onAssistantEditor:(editor:AssistantEditor|null)=>void; openAssistant:()=>void; showCard:()=>void;
+}) {
   const qc = useQueryClient();
   const draft = detail.draft;
   const editable = draft?.status === 'DRAFT';
@@ -58,6 +62,8 @@ function LetterEditor({detail, edits, onPreview}:{detail:PatientDetail; edits:Ma
   const [tone,setTone] = useState(draft?.tone_style || detail.recommended_tone || 'care_neutral');
   const [notice,setNotice] = useState('');
   const [,refresh] = useState(0);
+  const [undo,setUndo] = useState<{key:number; before:string; after:string}|null>(null);
+  const editorField = React.useRef<HTMLTextAreaElement>(null);
   const [showDelivery,setShowDelivery] = useState(draft?.status === 'APPROVED' || draft?.status === 'SENT');
   const editKey = draft?.message_id ?? -detail.patient_id;
   const savedBody = draft?.body_text ?? '';
@@ -88,7 +94,7 @@ function LetterEditor({detail, edits, onPreview}:{detail:PatientDetail; edits:Ma
       } : existing);
       setNotice(action==='generate' ? 'Черновик готов.' : action==='approve' && telegramApproval
         ? 'Письмо одобрено. Отправка в Telegram запущена.'
-        : 'Письмо одобрено. Можно выбрать способ отправки.');
+        : 'Напоминание одобрено.');
       if (action!=='generate') setShowDelivery(true);
       for (const key of [['patient',detail.patient_id],['demoPatient',detail.patient_id],['queue'],['executive']]) {
         qc.invalidateQueries({queryKey:key});
@@ -121,6 +127,29 @@ function LetterEditor({detail, edits, onPreview}:{detail:PatientDetail; edits:Ma
   const userText = body.trim().replace(/^Записаться онлайн: https?:\/\/\S+[ \t]*$/gm, '').split(detail.booking_url).join('').trim();
   const bodyLength = userText ? Array.from(userText + '\n' + footer).length : 0;
   const invalid = bodyLength === 0 || bodyLength > 600;
+  const patientName = detail.first_name?.trim();
+  const assistantTone = (TONES.some(item=>item.id === tone) ? tone : 'care_neutral') as DraftContext['tone'];
+  const assistantTrigger = editable ? draft.trigger_code ?? detail.trigger_code : detail.trigger_code;
+  const applyAssistant = useCallback((masked:string) => {
+    if (locked) return false;
+    const personalized = patientName ? masked.replace(/\[ИМЯ\]/g, ()=>patientName)
+      : masked.replace(/,\s*\[ИМЯ\]/g,'').replace(/\[ИМЯ\]/g,'');
+    const proposed = personalized.trim() + '\n' + footer;
+    if (Array.from(proposed).length > 600) return false;
+    setUndo({key:editKey,before:body,after:proposed});
+    edits.set(editKey, proposed);
+    refresh(value=>value+1);
+    setNotice('Вариант вставлен. Проверьте текст перед одобрением.');
+    showCard();
+    requestAnimationFrame(()=>editorField.current?.focus());
+    return true;
+  }, [locked, patientName, footer, editKey, body, edits, showCard]);
+  useEffect(() => {
+    onAssistantEditor(locked ? null : {
+      key:editKey, text:body, draft:{tone:assistantTone,trigger:assistantTrigger}, apply:applyAssistant,
+    });
+    return () => onAssistantEditor(null);
+  }, [onAssistantEditor, locked, editKey, body, assistantTone, assistantTrigger, applyAssistant]);
   const llmReason = draft?.llm_reason ? llmReasons[draft.llm_reason] : undefined;
   return <section className="queue-letter">
     <div className="queue-title"><h3>Напоминание</h3><span className={'q-status '+(draft?.status || '')}>{draft?MESSAGE_STATUS[draft.status]:'Без письма'}</span></div>
@@ -129,14 +158,18 @@ function LetterEditor({detail, edits, onPreview}:{detail:PatientDetail; edits:Ma
       {draft.llm_provider==='template'?'По шаблону':draft.llm_provider==='gigachat'?'Сгенерировано GigaChat':'Локальная модель'}
       {llmReason && ' · ' + llmReason}
     </small>}</div>
-    <textarea aria-label="Текст напоминания" rows={5} readOnly={locked} value={body}
+    <textarea ref={editorField} aria-label="Текст напоминания" rows={5} readOnly={locked} value={body}
       placeholder="Напишите напоминание или подготовьте черновик"
-      onChange={e=>{edits.set(editKey,e.target.value);refresh(n=>n+1);setNotice('');}}/>
+      onChange={e=>{edits.set(editKey,e.target.value);refresh(n=>n+1);setNotice('');setUndo(null);}}/>
     <div className="q-count">
       <small>{dirty?'Есть несохранённые правки':draft && !editable?'Правки создадут новое письмо':'Можно отредактировать перед одобрением'}</small>
       <small>{bodyLength} / 600</small>
     </div>
     <div className="q-buttons">
+      <button type="button" disabled={locked} onClick={openAssistant}>Помощь с текстом</button>
+      {undo?.key === editKey && undo.after === body && <button type="button" disabled={locked} onClick={()=>{
+        edits.set(editKey,undo.before);setUndo(null);refresh(n=>n+1);setNotice('Прежний текст восстановлен.');
+      }}>Вернуть прежний текст</button>}
       {canApprove && <button type="button" className="q-primary" disabled={locked || invalid} onClick={()=>update.mutate('approve')}>{telegramApproval?'Одобрить и отправить в Telegram':'Одобрить напоминание'}</button>}
       {canApprove && !detail.is_demo && !detail.test_telegram_available &&
         <button type="button" disabled={locked || invalid} onClick={()=>update.mutate('approve-only')}>Только одобрить</button>}
@@ -154,7 +187,8 @@ function LetterEditor({detail, edits, onPreview}:{detail:PatientDetail; edits:Ma
 export const QueueAndLetters: React.FC<{
   onPreview:(patientId:number)=>void; segment:string; draftsRequest:number; clearSegment:()=>void;
   journey?:Journey; transition?:ServiceTransition; edits:Map<number,string>;
-}> = ({onPreview,segment,clearSegment,journey,transition,draftsRequest,edits}) => {
+  onAssistantEditor:(editor:AssistantEditor|null)=>void; openAssistant:()=>void;
+}> = ({onPreview,segment,clearSegment,journey,transition,draftsRequest,edits,onAssistantEditor,openAssistant}) => {
   const [trigger,setTrigger]=useState('');
   const [sort,setSort]=useState<QueueSort>(()=>{
     const value = new URLSearchParams(window.location.search).get('queueSort');
@@ -179,6 +213,7 @@ export const QueueAndLetters: React.FC<{
     window.history.replaceState(window.history.state,'',url);
   },[horizon,sort,selected]);
   const [mobileCard,setMobileCard]=useState(false);
+  const showCard = useCallback(()=>setMobileCard(true),[]);
   const queue=useQuery({
     queryKey:['queue',trigger,segment,sort,horizon,search,page,journey,transition,onlyDrafts],
     placeholderData: keepPreviousData,
@@ -235,7 +270,7 @@ export const QueueAndLetters: React.FC<{
             <div className="queue-next">
               <h4 className="font-semibold">Следующий шаг</h4>
               <p>{detail.next_action}</p>
-              {selectedRow?.channels && <small className="q-channel">Каналы по карточке: {selectedRow?.channels?.map(c=>CHANNEL_NAMES[c] || c).join(', ') || 'не указаны'}</small>}
+              {selectedRow?.channels && <small className="q-channel">Каналы по карточке: {selectedRow?.channels?.map(c=>CHANNEL_NAMES[c]).filter(Boolean).join(', ') || 'не указаны'}</small>}
               {detail.care_timeline && (
                 <div className="care-timeline">
                   <h4>Срок следующего этапа</h4>
@@ -247,7 +282,8 @@ export const QueueAndLetters: React.FC<{
               )}
             </div>
 
-<LetterEditor key={detail.patient_id} detail={detail} edits={edits} onPreview={detail.is_demo ? ()=>onPreview(detail.patient_id) : undefined}/>
+<LetterEditor key={detail.patient_id} detail={detail} edits={edits} onAssistantEditor={onAssistantEditor}
+  openAssistant={openAssistant} showCard={showCard} onPreview={detail.is_demo ? ()=>onPreview(detail.patient_id) : undefined}/>
             <details className="queue-fold">
               <summary>Прогноз платного визита</summary>
               <p className="text-sm text-slate-600">{detail.visit_outlook.explanation}</p>

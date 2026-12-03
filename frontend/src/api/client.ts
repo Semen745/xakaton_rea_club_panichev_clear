@@ -15,6 +15,7 @@ import type {
   QueueSort, Horizon, ModelMetrics,
   RoiResponse,
 } from './types';
+import type { AssistantReply, AssistantRequest } from '../components/assistantContext';
 import type { CohortReport, VisitPeriod } from '../pages/roiModel';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || '/api';
@@ -42,6 +43,9 @@ function dashboardQuery(category?: string, period?: VisitPeriod) {
 }
 
 export const api = {
+  askAssistant: (payload: AssistantRequest) =>
+    request<AssistantReply>('/assistant/chat', {method:'POST', body:JSON.stringify(payload)}),
+
   getRoiCohorts: (period: VisitPeriod | null = null) => {
     const query = period ? '?' + new URLSearchParams({ ...period }).toString() : '';
     return request<CohortReport>('/roi/cohorts' + query);

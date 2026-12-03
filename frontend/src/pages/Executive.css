@@ -1,7 +1,7 @@
 .clinic-shell:has(.ex){background:linear-gradient(150deg,#f6ede1,#f8f5ef 52%,#f5f1eb);min-height:100vh}
 .brand .ilfa-mark,.brand .ilfa-mark span{font:500 2.55rem/.9 'Times New Roman',serif;letter-spacing:-.09em}
 .brand .ilfa-mark span{color:#8b704d}.brand .ilfa-mark{padding-right:.15em}
-.ex{--muted:#655e54;--line:#ded8cd;display:grid;gap:18px;color:#302e2a}
+.ex{--muted:#655e54;--line:#ded8cd;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;color:#302e2a}
 .ex-heading,.ex-section-title,.ex-chart-foot{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .ex-heading{padding:6px 0 8px}.ex-heading h1{font:italic 500 clamp(2.4rem,4.4vw,4.15rem)/1.08 'Helvetica Neue',Arial,sans-serif;letter-spacing:-.055em}
 .ex-heading p,.ex-panel>p,.ex-section-title p{font-size:.88rem;color:var(--muted);margin-top:5px}

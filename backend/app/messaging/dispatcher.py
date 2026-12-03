@@ -16,7 +16,7 @@ def limited(cur,pid,days,dry):
 def process_one():
     # Commit the claim before contacting a provider. An interrupted claim requires reconciliation.
     with connect() as db,db.cursor(row_factory=dict_row) as cur:
-        d=cur.execute("""SELECT * FROM communication_deliveries WHERE status='QUEUED' AND next_retry_at<=now()
+        d=cur.execute("""SELECT * FROM communication_deliveries WHERE channel='telegram' AND status='QUEUED' AND next_retry_at<=now()
             ORDER BY next_retry_at LIMIT 1 FOR UPDATE SKIP LOCKED""").fetchone()
         if not d:return False
         cur.execute("UPDATE communication_deliveries SET status='PROCESSING' WHERE delivery_id=%s",(d['delivery_id'],))
@@ -34,7 +34,7 @@ def process_one():
         notification_only = live_telegram and not test_telegram and telegram_notifications_only(c, s)
         if live_telegram:
             choices = ['telegram'] if notification_only or 'telegram' in choices else []
-        test_live = not d['is_dry_run'] and bool(test_recipients()) and not (test_telegram or live_telegram)
+        test_live = d['channel']=='email' and not d['is_dry_run'] and bool(test_recipients()) and not (test_telegram or live_telegram)
         test_delivery = test_live or test_telegram
         if test_live:
             choices = ['email'] if 'email' in choices and is_test_email_target(c, m['is_demo']) else []
@@ -47,7 +47,7 @@ def process_one():
         elif live_telegram and not test_telegram and not (c['phone'] and c['phone_verified_on']):
             reason='TELEGRAM_PHONE_REQUIRED'
         elif not (test_delivery or notification_only) and not s['booking_url']:reason='CTA_MISSING'
-        elif cur.execute("SELECT 1 FROM communication_deliveries WHERE patient_id=%s AND is_dry_run=%s AND delivery_id<>%s AND status IN ('UNCERTAIN','PROCESSING') AND created_at<%s LIMIT 1",(pid,d['is_dry_run'],d['delivery_id'],d['created_at'])).fetchone():
+        elif cur.execute("SELECT 1 FROM communication_deliveries WHERE patient_id=%s AND is_dry_run=%s AND channel='telegram' AND delivery_id<>%s AND status IN ('UNCERTAIN','PROCESSING') AND created_at<%s LIMIT 1",(pid,d['is_dry_run'],d['delivery_id'],d['created_at'])).fetchone():
             reason='PREVIOUS_ATTEMPT_UNRESOLVED'
         elif not d['is_dry_run'] and sandbox() and not (test_delivery or live_telegram):reason='LIVE_DISABLED'
         elif not test_telegram and not d['override_reason'] and limited(cur,pid,s['freq_cap_days'],d['is_dry_run']):reason='FREQUENCY_CAP'

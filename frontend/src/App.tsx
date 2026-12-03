@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ChartNoAxesCombined, Layers3, MessagesSquare, Calculator } from 'lucide-react';
+import { ChartNoAxesCombined, Layers3, MessagesSquare, Calculator, MessageCircle } from 'lucide-react';
+import { AssistantPanel } from './components/AssistantPanel';
+import type { AssistantEditor, RoiSnapshot } from './components/assistantContext';
 import { ClinicSettings } from './components/CommunicationDesk';
 import { Executive } from './pages/Executive';
 import { QueueAndLetters } from './pages/QueueAndLetters';
@@ -18,6 +20,10 @@ const tabHashes: Record<string, Tab> = { '#roi': 'roi', '#queue': 'queue', '#upl
 
 export default function App() {
   const [tab, setTab] = useState<Tab>(() => tabHashes[window.location.hash] ?? 'dashboard');
+  const [assistantOpen,setAssistantOpen] = useState(false);
+  const [roiSnapshot,setRoiSnapshot] = useState<RoiSnapshot|null>(null);
+  const [assistantEditor,setAssistantEditor] = useState<AssistantEditor|null>(null);
+  const assistantToggle = useRef<HTMLButtonElement>(null);
   const [openedUpload, setOpenedUpload] = useState(tab === 'upload');
   const [openedQueue, setOpenedQueue] = useState(tab === 'queue');
   const [openedEconomics, setOpenedEconomics] = useState(tab === 'roi');
@@ -52,6 +58,13 @@ export default function App() {
   }, [tab]);
 
   const [transition, setTransition] = useState<ServiceTransition>();
+  function openAssistant() {
+    setAssistantOpen(true);
+  }
+  function closeAssistant(restoreFocus=true) {
+    setAssistantOpen(false);
+    if (restoreFocus) requestAnimationFrame(()=>assistantToggle.current?.focus({preventScroll:true}));
+  }
   function navigate(next: Tab, filter?: string, route?: Journey, link?: ServiceTransition) {
     if (next !== tab && nav.current) nav.current.dataset.animate = 'true';
     if (next !== tab) scrollByTab.current[tab] = window.scrollY;
@@ -80,6 +93,11 @@ export default function App() {
           onClick={() => navigate(id)}><Icon size={16} aria-hidden="true" />{label}</button>)}
       </nav>
       <div className="clinic-header-actions">
+        <button type="button" ref={assistantToggle} className="assistant-toggle" aria-label="Помощник"
+          aria-expanded={assistantOpen} aria-controls="clinic-assistant"
+          onClick={()=>assistantOpen ? closeAssistant() : openAssistant()}>
+          <MessageCircle size={17} aria-hidden="true"/><span>Помощник</span>
+        </button>
         <ClinicSettings />
         <button type="button" className="data-quality-open" aria-label="Качество данных" title="Качество данных"
           aria-current={tab === 'upload' ? 'page' : undefined} onClick={() => navigate('upload')}>
@@ -92,11 +110,13 @@ export default function App() {
         <Executive month={month} setMonth={setMonth} onDrafts={() => {navigate('queue', ''); setDraftsRequest(request => request + 1);}} onUpload={() => navigate('upload')} onSegment={s => navigate('queue', s)} onJourney={j => navigate('queue', '', j)}
           onTransition={link => navigate('queue', '', undefined, link)} />
       </div>
-        {openedQueue && <div hidden={tab !== 'queue'}><QueueAndLetters edits={letterEdits.current} draftsRequest={draftsRequest} journey={journey}
+        {openedQueue && <div hidden={tab !== 'queue'}><QueueAndLetters onAssistantEditor={setAssistantEditor} openAssistant={openAssistant} edits={letterEdits.current} draftsRequest={draftsRequest} journey={journey}
           transition={transition} segment={segment} clearSegment={() => navigate('queue', '')} onPreview={id => {scrollByTab.current[tab] = window.scrollY;setPreviewId(id);}} /></div>}
         {openedUpload && <div hidden={tab !== 'upload'}><UploadMonitor /></div>}
-      {openedEconomics && <div hidden={tab !== 'roi'}><RoiCalculator /></div>}
+      {openedEconomics && <div hidden={tab !== 'roi'}><RoiCalculator onAssistantRoi={setRoiSnapshot} /></div>}
     </main>
+    <AssistantPanel open={assistantOpen} area={tab} roi={roiSnapshot} editor={tab === 'queue' ? assistantEditor : null}
+      onClose={()=>closeAssistant()} onApplied={()=>closeAssistant(false)} />
   </div>
   {previewId !== null && <PatientPreview patientId={previewId} onBack={() => setPreviewId(null)} />}
   </>;

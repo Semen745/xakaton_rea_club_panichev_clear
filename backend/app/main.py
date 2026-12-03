@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .db import connect, ensure_import_schema
-from .routers import dashboard, demo, etl, messages, patients, roi
+from .routers import assistant, dashboard, demo, etl, messages, patients, roi
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -46,6 +46,7 @@ app.include_router(messages.router)
 app.include_router(demo.router)
 app.include_router(etl.router)
 app.include_router(roi.router)
+app.include_router(assistant.router)
 
 
 @app.get("/api/health", tags=["system"])

@@ -16,7 +16,7 @@ class Checks(TestCase):
         clinic=dict(booking_url='https://example.invalid/book',telegram_channel_url='https://t.me/example')
         body='Напоминаем о визите.'
         text=format_reminder(body)
-        with patch.dict(os.environ,{'LLM_BASE_URL':'http://localhost:1','TG_BOT_TOKEN':'fake','MAX_BOT_TOKEN':'fake'}),patch('urllib.request.urlopen',return_value=BytesIO(json.dumps({'choices':[{'message':{'content':body}}]}).encode())) as mock:
+        with patch.dict(os.environ,{'LLM_BASE_URL':'http://localhost:1','LLM_ALLOW_EXTERNAL_OPENAI':'false','TG_BOT_TOKEN':'fake','MAX_BOT_TOKEN':'fake'}),patch('urllib.request.OpenerDirector.open',return_value=BytesIO(json.dumps({'choices':[{'message':{'content':body}}]}).encode())) as mock:
             result=_call_openai_compatible_llm('TEST','care_neutral',None,[])
             self.assertEqual(result,text)
             prompt=mock.call_args.args[0].data.decode()
@@ -30,8 +30,23 @@ class Checks(TestCase):
             self.assertTrue(msg['sms'].endswith(clinic['booking_url']))
             with patch.object(telegram_adapter,'http',return_value={'result':{'message_id':1}}) as tg:
                 self.assertEqual(deliver('telegram',c,msg,d)[0],'SENT')
-                self.assertEqual(len(tg.call_args.args[1]['reply_markup']['inline_keyboard']),3)
+                payload = tg.call_args.args[1]
+                self.assertEqual(len(payload['reply_markup']['inline_keyboard']), 3)
+                self.assertEqual(payload['parse_mode'], 'HTML')
+                self.assertTrue(payload['text'].startswith('<b>'))
+                self.assertNotIn('Записаться онлайн:', payload['text'])
             with patch.object(max_adapter,'http',return_value={'message':{'body':{'mid':'mock'}}}) as mx:
                 self.assertEqual(deliver('max',c,msg,d)[0],'SENT')
                 self.assertTrue(mx.call_args.args[1]['attachments'])
+    def test_telegram_text_escaped_and_link_kept_without_button(self):
+        message = {"body": "Вариант <А> & Б\nЗаписаться онлайн: https://example.invalid/book", "buttons": []}
+        with patch.dict(os.environ, {"TG_BOT_TOKEN": "fake"}), patch.object(
+            telegram_adapter, "http", return_value={"result": {"message_id": 1}}
+        ) as transport:
+            telegram_adapter.send({"id_telegram": 1}, message, {})
+            payload = transport.call_args.args[1]
+        self.assertIn("Вариант &lt;А&gt; &amp; Б", payload["text"])
+        self.assertIn("https://example.invalid/book", payload["text"])
+        self.assertNotIn("reply_markup", payload)
+
 if __name__=='__main__':main()

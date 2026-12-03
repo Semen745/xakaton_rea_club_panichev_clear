@@ -1,0 +1,51 @@
+.assistant-toggle {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 13px;border:1px solid #d5c7b4;border-radius:22px;background:var(--paper);font-size:.875rem;font-weight:600;white-space:nowrap}
+.assistant-toggle:hover,.assistant-toggle[aria-expanded=true] {background:#e8ded0}
+.assistant-panel[hidden] {display:none}
+.assistant-panel {
+  position:fixed;z-index:40;right:16px;bottom:16px;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  width:min(415px,calc(100% - 36px));height:min(650px,calc(100dvh - 96px));max-height:calc(100dvh - 24px);
+  background:var(--paper);border:1px solid #d5c7b4;border-radius:18px;box-shadow:0 12px 40px #362b2633;
+}
+.assistant-header {display:flex;align-items:center;gap:4px;padding-right:10px;border-bottom:1px solid var(--edge)}
+.assistant-move-area {display:flex;align-items:center;gap:5px;flex:1;min-width:0;padding:13px 10px 13px 9px;cursor:grab;touch-action:none;user-select:none}
+.assistant-panel[data-moving] .assistant-move-area,.assistant-panel[data-moving] .assistant-grip {cursor:grabbing}
+.assistant-grip {display:grid;place-items:center;flex:none;width:36px;height:40px;border-radius:8px;color:var(--muted);cursor:grab}
+.assistant-grip:hover {background:#f2eade;color:var(--ink)}
+.assistant-header h2 {font:500 1.65rem/1.1 Georgia,serif;color:var(--ink)}
+.assistant-header p {color:var(--muted);font-size:.8rem;margin-top:5px}
+.assistant-close {display:grid;place-items:center;width:40px;height:40px;border-radius:12px}
+.assistant-close:hover {background:#f2eade}
+.assistant-log {overflow-y:auto;overscroll-behavior:contain;padding:16px 18px;scrollbar-gutter:stable;font-size:.895rem}
+.assistant-empty {color:var(--muted);line-height:1.55}
+.assistant-turn {display:grid;justify-items:start;gap:10px;margin-bottom:16px}
+.assistant-user {justify-self:end;max-width:92%;background:#e8eee8;border-radius:13px 13px 3px 13px;padding:8px 12px;color:#294a3e;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-answer,.assistant-error {line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-answer small {display:block;margin-top:8px;color:var(--muted)}
+.assistant-answer blockquote {margin:8px 0;padding:8px 0 8px 12px;border-left:2px solid #b7c8b9}
+.assistant-error {color:#963d29}
+.assistant-apply {display:inline-flex;align-items:center;gap:6px;margin-top:4px;padding:7px 9px;border-radius:7px;border:1px solid #b8c9bc;color:#285747;font-size:.82rem;font-weight:650}
+.assistant-apply:hover {background:#eff4ed}
+.assistant-input-area {min-width:0;padding:12px 14px;border-top:1px solid var(--edge)}
+.assistant-prompts {display:flex;flex-wrap:wrap;gap:5px;margin-bottom:9px}
+.assistant-prompts button {padding:4px 8px;border:1px solid var(--edge);border-radius:7px;text-align:left;font-size:.76rem;line-height:1.3}
+.assistant-prompts button:hover {background:#f4ede2}
+.assistant-form {display:flex;gap:5px;align-items:end;border:1px solid #d5c7b4;border-radius:10px;padding:5px;background:white}
+.assistant-form:focus-within {border-color:var(--sage)}
+.assistant-form textarea {flex:1;min-width:0;resize:none;padding:5px 6px;font:inherit;font-size:.875rem;background:transparent;outline:none}
+.assistant-send {display:grid;place-items:center;background:var(--sage);color:white;width:38px;height:38px;border-radius:8px;flex:none}
+.assistant-panel button:disabled {opacity:.55;cursor:default}
+.assistant-panel button:focus-visible,.assistant-toggle:focus-visible {outline:2px solid var(--sage);outline-offset:2px}
+.assistant-footer {display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between;align-items:baseline;color:var(--muted);margin-top:7px;font-size:.74rem}
+.assistant-footer button {text-decoration:underline;text-underline-offset:2px}
+.assistant-notice {margin-bottom:7px;color:var(--sage);font-size:.79rem}
+@media(max-width:639px) {
+  .assistant-toggle {width:40px;padding:0}
+  .assistant-toggle span {display:none}
+  .assistant-panel {height:min(560px,72dvh);border-radius:13px}
+  .assistant-log {padding:12px}
+}
+@media(max-height:500px) {
+  .assistant-panel {height:calc(100dvh - 24px)}
+  .assistant-prompts {display:none}
+}

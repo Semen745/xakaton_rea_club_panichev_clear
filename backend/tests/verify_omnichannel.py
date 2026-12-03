@@ -68,6 +68,17 @@ def verify():
     contact=f'/api/patients/{pid}/contacts'
     assert api.patch(contact,json=dict(email='test@example.invalid',id_telegram=123,tg_bot_started=True,max_contact='456',email_status='VALID',consent_marketing=True,consent_pdn=True)).status_code==200
     status_path=f'/api/patients/{pid}/telegram'
+    for disabled_channel in ('sms','email'):
+        assert api.post(url,json={**req,'channel':disabled_channel}).status_code==422
+    assert api.patch(contact,json={'opt_out_channels':['email','telegram']}).status_code==200
+    assert api.patch(contact,json={'opt_out_channels':[]}).status_code==200
+    visible_contact=api.get(contact).json()
+    assert visible_contact['opt_out_channels']==[]
+    assert 'email' not in visible_contact and 'test_email_available' not in visible_contact
+    with connect() as db:
+        assert db.execute('SELECT opt_out_channels FROM patient_contacts_private WHERE patient_id=%s',(pid,)).fetchone()[0]==['email']
+        db.execute("""INSERT INTO communication_deliveries(msg_id,patient_id,channel,is_dry_run,idempotency_key)
+            VALUES(%s,%s,'email',true,%s),(%s,%s,'sms',true,%s)""",(mid,pid,uuid.uuid4(),mid,pid,uuid.uuid4()))
     assert api.get(status_path,headers={'Authorization':'wrong'}).status_code==403
     assert api.get(status_path).json()=={'status':'NOT_LINKED'}
     assert api.post(f'{status_path}/link-token').status_code==404
@@ -78,19 +89,29 @@ def verify():
     with ThreadPoolExecutor(2) as pool:
         sends=list(pool.map(lambda _:api.post(url,json=req).json(),range(2)))
     assert sends[0]['delivery_id']==sends[1]['delivery_id']
-    with patch('backend.app.messaging.dispatcher.deliver',side_effect=[('PERMANENT',None),('SIMULATED',None)]):
-        assert process_one() and process_one()
+    with patch('backend.app.messaging.dispatcher.deliver',return_value=('PERMANENT',None)) as provider:
+        assert process_one()
+        assert not process_one()
+        provider.assert_called_once()
+        assert provider.call_args.args[0]=='telegram'
     with connect() as db:
         rows=db.execute('SELECT channel,status,tracking_uuid FROM communication_deliveries WHERE msg_id=%s ORDER BY created_at',(mid,)).fetchall()
-        assert [r[:2] for r in rows]==[('telegram','BLOCKED'),('email','SIMULATED')]
+        assert {r[:2] for r in rows}=={('telegram','BLOCKED'),('email','QUEUED'),('sms','QUEUED')}
         assert db.execute('SELECT action FROM telegram_consent_log WHERE patient_id=%s',(pid,)).fetchone()[0]=='REVOKED_PROVIDER_BLOCKED'
+        db.execute("""UPDATE patient_contacts_private SET tg_bot_started=true,
+            telegram_status='ACTIVE',telegram_consent_given=true WHERE patient_id=%s""",(pid,))
         second=db.execute("INSERT INTO communications_cache(patient_id,trigger_code,tone_style,generated_text_masked,final_text,status) VALUES(%s,'TEST2','neutral','TEST','TEST','APPROVED') RETURNING msg_id",(pid,)).fetchone()[0]
-    assert api.post(f'/api/messages/{second}/send',json={'idempotency_key':str(uuid.uuid4())}).json()['detail']=='FREQUENCY_CAP'
-    click=api.get('/r/'+str(rows[-1][2]),follow_redirects=False)
+    assert api.post(f'/api/messages/{second}/send',json={'idempotency_key':str(uuid.uuid4())}).status_code==200
+    with patch('backend.app.messaging.dispatcher.deliver',return_value=('SIMULATED',None)):
+        assert process_one()
+    assert api.post(url,json={'idempotency_key':str(uuid.uuid4())}).json()['detail']=='FREQUENCY_CAP'
+    telegram_tracking=next(r[2] for r in rows if r[0]=='telegram')
+    click=api.get('/r/'+str(telegram_tracking),follow_redirects=False)
     assert click.status_code==302 and 'utm_campaign=care' in click.headers['location']
-    assert api.get(f'/api/messages/{mid}/deliveries').json()[0]['clicked_at']
+    history=api.get(f'/api/messages/{mid}/deliveries').json()
+    assert len(history)==1 and history[0]['channel']=='telegram' and history[0]['clicked_at']
     assert quiet_until(datetime(2030,1,1,20,tzinfo=timezone.utc),'Europe/Moscow',20,9).hour==9
-    assert api.post('/api/webhooks/email',json={}).status_code==403
+    assert api.post('/api/webhooks/email',json={}).status_code==422
     assert api.get(contact,headers={'Authorization':'wrong'}).status_code==403
-    print('PASS migration twice; visits',before,'; role isolation; approval; consent; concurrent send; fallback; cap; quiet hours; tracking; authorization')
+    print('PASS migration twice; visits',before,'; role isolation; approval; consent; concurrent send; retired channels isolated; Telegram failure and cap; quiet hours; tracking; authorization')
 if __name__=='__main__':verify()

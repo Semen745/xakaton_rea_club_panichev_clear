@@ -106,7 +106,7 @@ def patients_queue(
                 m.priority_score::float,
                 m.recency_days,
                 m.ltv_actual::float,
-                {latest_status} AS message_status, array_remove(ARRAY[CASE WHEN f.has_telegram_active THEN 'TG' END,CASE WHEN f.has_email THEN 'Mail' END,CASE WHEN f.has_phone THEN 'Tel' END],NULL) AS channels
+                {latest_status} AS message_status, array_remove(ARRAY[CASE WHEN f.has_telegram_active THEN 'TG' END,CASE WHEN f.has_phone THEN 'Tel' END],NULL) AS channels
             FROM patients p
             LEFT JOIN patient_analytics_mart m USING (patient_id)
             LEFT JOIN patient_channel_flags_v f USING (patient_id)

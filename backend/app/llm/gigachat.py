@@ -1,4 +1,4 @@
-"""GigaChat OAuth and chat requests for reminder drafts."""
+"""Shared GigaChat OAuth and completion client."""
 import json
 import logging
 import os
@@ -60,14 +60,18 @@ class Completion(NamedTuple):
 
 
 def request_reminder(prompt: str) -> Completion:
+    return request_chat([{"role": "user", "content": prompt}], max_tokens=220)
+
+
+def request_chat(messages: list[dict[str, str]], *, max_tokens: int = 550) -> Completion:
     if not os.getenv("GIGACHAT_AUTH_KEY", "").strip():
         return Completion(None, "missing_key")
     try:
         payload = {
             "model": os.getenv("GIGACHAT_MODEL") or "GigaChat-2",
             "temperature": 0.4,
-            "max_tokens": 220,
-            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": max_tokens,
+            "messages": messages,
         }
         response = _post(
             CHAT_URL,

@@ -5,7 +5,6 @@ import type { MessageDraft } from '../api/types';
 import { clinicLink } from '../api/clinicLinks';
 let token='';
 let clinicReady=false;
-const contactChannels = {telegram:'Telegram',email:'Email',sms:'SMS'};
 class ClinicFieldError extends Error {
  constructor(readonly field: string, message: string) { super(message); }
 }
@@ -85,11 +84,10 @@ export function CommunicationDesk({pid,mid,status,onPreview}:{pid:number,mid?:nu
  const qc=useQueryClient();
  const [c,set]=useState<Record<string,any>>({}),[s,settings]=useState<Record<string,any>>({});
  const [deliveryHistory,history]=useState<{mid:number,rows:any[]}>();
- const rows=deliveryHistory && deliveryHistory.mid===mid ? deliveryHistory.rows : [];
+ const rows=deliveryHistory && deliveryHistory.mid===mid
+   ? deliveryHistory.rows.filter(row=>row.channel==='telegram') : [];
  const sent=rows.some(row=>row.status==='SENT');
- const [notice,n]=useState(''),[ch,channel]=useState(''),[sending,setSending]=useState(false);
- const [recipient,setRecipient]=useState<string|null>(null),[confirmRecipient,setConfirmRecipient]=useState(false);
- useEffect(()=>{channel('');setRecipient(null);setConfirmRecipient(false);},[mid]);
+ const [notice,n]=useState(''),[sending,setSending]=useState(false);
  async function load(){
    if(!clinicReady){set({});settings({});history(undefined);return}
    try {
@@ -125,18 +123,16 @@ export function CommunicationDesk({pid,mid,status,onPreview}:{pid:number,mid?:nu
    const timer=setInterval(refreshTelegram,4000);
    return ()=>{cancelled=true;clearInterval(timer);};
  },[pid,s.singleton,c.telegram_bot_username]);
- const keys=['phone','email','consent_pdn','consent_marketing','email_status','preferred_channel','opt_out_channels','quiet_hours_tz'];
+ const keys=['phone','consent_pdn','consent_marketing','opt_out_channels','quiet_hours_tz'];
  if(!s.singleton)return <div className="space-y-2 text-xs text-slate-600">
    <p>Откройте доступ, чтобы посмотреть контакты пациента и отправить напоминание.</p>
    <ClinicAccess buttonLabel="Открыть доступ к отправке"/>
  </div>;
  const bookingUrl=clinicLink(s.booking_url);
  const telegramUrl=clinicLink(s.telegram_channel_url);
- const emailSent=rows.some(row=>row.channel==='email'&&['SENT','DELIVERED','READ','CLICKED'].includes(row.status)&&!row.is_dry_run);
- const emailPending=rows.some(row=>row.channel==='email'&&['QUEUED','PROCESSING'].includes(row.status)&&!row.is_dry_run);
  const deliveryStatus:Record<string,string>={
    QUEUED:'В очереди',PROCESSING:'Отправляется',SENT:'Отправлено',SIMULATED:'Имитация отправки',
-   CAPTURED:'Письмо принято тестовым ящиком',FAILED:'Не отправлено',UNCONFIGURED:'Канал не настроен',BLOCKED:'Бот заблокирован',
+   FAILED:'Не отправлено',UNCONFIGURED:'Канал не настроен',BLOCKED:'Бот заблокирован',
    UNCERTAIN:'Результат отправки неизвестен',DELIVERED:'Доставлено',READ:'Прочитано',CLICKED:'Ссылка открыта',
  };
  const telegramStatus: Record<string,string> = {
@@ -144,12 +140,9 @@ export function CommunicationDesk({pid,mid,status,onPreview}:{pid:number,mid?:nu
  };
  const telegramBot = typeof c.telegram_bot_username==='string' && /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(c.telegram_bot_username)
    ? c.telegram_bot_username : null;
- const telegramDelivery = rows.find(row=>row.channel==='telegram'&&!row.is_dry_run);
+ const telegramDelivery = rows.find(row=>!row.is_dry_run);
  const telegramRetryable = !telegramDelivery || ['FAILED','BLOCKED','UNCONFIGURED','RETRY'].includes(telegramDelivery.status);
- const address=(recipient??c.email??'').trim();
- const needsConfirmation=address.toLowerCase()!==(c.email??'').toLowerCase()||c.email_status!=='VALID';
  const errors:Record<string,string>={
-   TEST_EMAIL_RECIPIENT_REQUIRED:'В тестовом режиме отправка доступна только на разрешённый адрес демо-пациента.',
    NO_CONSENT:'Перед отправкой сохраните согласия в разделе «Контакты и каналы связи».',
    NO_CHANNEL:'Этот канал недоступен для пациента. Проверьте контакты и отказы.',
    TELEGRAM_PHONE_REQUIRED:'Сохраните подтверждённый номер пациента.',
@@ -157,27 +150,14 @@ export function CommunicationDesk({pid,mid,status,onPreview}:{pid:number,mid?:nu
    TELEGRAM_APPROVAL_UNAVAILABLE:'Отправка через Telegram пока недоступна.',
    FREQUENCY_CAP:'Интервал между напоминаниями ещё не истёк.',
    CONFIGURE_CTA:'Укажите ссылку для записи в настройках клиники.',
-   CONFIRM_EMAIL:'Подтвердите адрес получателя.',
    DELIVERY_ALREADY_EXISTS:'Это напоминание уже отправлено или стоит в очереди.',
-   SMTP_FOREIGN_HOST_BLOCKED:'Этот SMTP-сервер отсутствует в списке разрешённых.',
-   SMTP_AUTH_FAILED:'Почтовый сервер отклонил логин или пароль отправителя.',
-   EMAIL_CHANGED:'Email пациента изменился после постановки письма в очередь.',
-   EMAIL_RECIPIENT_REJECTED:'Почтовый сервер отклонил адрес получателя.',
  };
- async function send(target=ch){
-     setSending(true);
+ async function send(){
+   if(!mid)return;
+   setSending(true);
    n('');
    try{
-     if (target==='telegram') {
-       await approveTelegramReminder(mid!, '');
-     } else {
-       await call('/messages/'+mid+'/send','POST',{
-         channel:target,dry_run:!!s.sandbox&&target!=='email',idempotency_key:crypto.randomUUID(),
-         ...(target==='email'?{recipient_email:address,confirm_recipient:confirmRecipient}:{}),
-       });
-     }
-     setRecipient(null);
-     setConfirmRecipient(false);
+     await approveTelegramReminder(mid, '');
      await load();
      n('Напоминание поставлено в очередь.');
    }catch(e){n(e instanceof Error ? errors[e.message]||e.message : 'Не удалось отправить напоминание.')}
@@ -195,7 +175,7 @@ export function CommunicationDesk({pid,mid,status,onPreview}:{pid:number,mid?:nu
    </p>}
    {status==='APPROVED' && mid && telegramRetryable &&
      <button type="button" disabled={sending||c.telegram_status!=='ACTIVE'}
-       onClick={()=>void send('telegram')}>{telegramDelivery?'Повторить отправку':'Отправить одобренное письмо'}</button>}
+       onClick={()=>void send()}>{telegramDelivery?'Повторить отправку':'Отправить напоминание'}</button>}
  </div>}
  <details>
  <summary className="cursor-pointer font-semibold">Контакты и каналы связи</summary>
@@ -210,16 +190,6 @@ export function CommunicationDesk({pid,mid,status,onPreview}:{pid:number,mid?:nu
          onChange={e=>set({...c,phone:e.target.value||null})}/>
        {c.patient?.imported_phone && !c.phone && <span className="text-xs text-stone-600">Из базы визитов. Проверьте номер перед сохранением.</span>}
      </label>
-     <label className="grid gap-1 text-sm">Email
-       <input className="w-full" type="email" placeholder="Не указан" value={c.email??''}
-         onChange={e=>set({...c,email:e.target.value||null,email_status:'UNKNOWN'})}/>
-     </label>
-     <label className="grid gap-1 text-sm">Предпочтительный канал
-       <select className="w-full" value={c.preferred_channel??'auto'} onChange={e=>set({...c,preferred_channel:e.target.value})}>
-         <option value="auto">Автоматически</option>
-         {Object.entries(contactChannels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
-       </select>
-     </label>
      <label className="grid gap-1 text-sm">Часовой пояс
        <input className="w-full" value={c.quiet_hours_tz??''} onChange={e=>set({...c,quiet_hours_tz:e.target.value})}/>
      </label>
@@ -230,17 +200,11 @@ export function CommunicationDesk({pid,mid,status,onPreview}:{pid:number,mid?:nu
          onChange={e=>set({...c,consent_pdn:e.target.checked})}/> На обработку данных</label>
        <label className="flex items-start gap-2"><input type="checkbox" checked={!!c.consent_marketing}
          onChange={e=>set({...c,consent_marketing:e.target.checked})}/> На напоминания</label>
-       <label className="flex items-start gap-2"><input type="checkbox" checked={c.email_status==='VALID'} disabled={!c.email}
-         onChange={e=>set({...c,email_status:e.target.checked?'VALID':'UNKNOWN'})}/> Email подтверждён</label>
      </fieldset>
-     <fieldset className="space-y-1 text-sm"><legend className="mb-1 font-semibold">Отказ от канала</legend>
-       {Object.entries(contactChannels).map(([value,label])=><label className="flex items-start gap-2" key={value}>
-         <input type="checkbox" checked={(c.opt_out_channels??[]).includes(value)}
-           onChange={e=>set({...c,opt_out_channels:e.target.checked
-             ? [...(c.opt_out_channels??[]),value]
-             : (c.opt_out_channels??[]).filter((channel:string)=>channel!==value)})}/>{label}
-       </label>)}
-     </fieldset>
+     <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={(c.opt_out_channels??[]).includes('telegram')}
+       onChange={e=>set({...c,opt_out_channels:e.target.checked?['telegram']:[]})}/>
+       Отключить напоминания в Telegram
+     </label>
    </div>
    <button type="button" onClick={async()=>{try{await call('/patients/'+pid+'/contacts','PATCH',Object.fromEntries(keys.filter(k=>k in c).map(k=>[k,c[k]])));await load();n('Контакты сохранены')}catch(e){n(String(e))}}}>Сохранить контакты</button>
  </div>
@@ -258,39 +222,12 @@ export function CommunicationDesk({pid,mid,status,onPreview}:{pid:number,mid?:nu
    {(!bookingUrl||!telegramUrl)&&<p className="text-xs text-slate-600">Добавьте адреса в настройках клиники.</p>}
    {onPreview&&!bookingUrl&&<button type="button" className="ex-link" onClick={onPreview}>Открыть демо-запись</button>}
  </div>
- {s.sandbox&&!c.test_telegram_available&&<p className="text-xs text-slate-600">Тестовая доставка</p>}
- {status==='DRAFT'&&<p className="text-xs text-slate-600">{c.test_telegram_available ? 'После одобрения письмо будет поставлено в очередь Telegram.' : 'Одобрите напоминание, чтобы отправить письмо.'}</p>}
- {status==='APPROVED'&&mid&&!emailSent&&!c.test_telegram_available&&<form className="mt-3 space-y-2 text-sm" onSubmit={event=>{event.preventDefault();void send();}}>
-   <label className="grid gap-1">
-     Куда отправить
-     <select className="w-full rounded border px-2 py-1" value={ch} disabled={sending} onChange={event=>{
-       channel(event.target.value);setRecipient(null);setConfirmRecipient(false);n('');
-     }}>
-       <option value="">Выберите канал</option>
-       <option value="email">Email</option>
-       <option value="sms">SMS</option>
-       <option value="auto">Автоматически</option>
-     </select>
-   </label>
-   {ch==='email'&&<>
-     <label className="grid gap-1">
-       Email получателя
-       <input className="w-full rounded border px-2 py-1" type="email" required maxLength={254}
-         value={recipient??c.email??''} disabled={sending||emailPending} onChange={event=>{
-           setRecipient(event.target.value);setConfirmRecipient(false);n('');
-         }}/>
-     </label>
-     {address&&needsConfirmation&&<label className="flex items-start gap-2 text-xs">
-       <input type="checkbox" checked={confirmRecipient} disabled={sending||emailPending}
-         onChange={event=>setConfirmRecipient(event.target.checked)}/>
-       Подтверждаю адрес. Он сохранится в контактах при постановке письма в очередь.
-     </label>}
-     {s.sandbox&&<p className="text-xs text-slate-600">Введите разрешённый тестовый адрес.</p>}
-   </>}
-   {ch&&<button type="submit" className="rounded bg-ilfa-teal px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-     disabled={sending||(ch==='email'&&(emailPending||!address||(needsConfirmation&&!confirmRecipient)))}>
-     {ch==='email'?(s.sandbox?'Отправить тестовое письмо':'Отправить письмо'):(s.sandbox?'Имитировать отправку':'Отправить')}
-   </button>}
- </form>}
- {rows.filter(r=>r.channel!=='max').map(r=><div key={r.delivery_id}>{contactChannels[r.channel as keyof typeof contactChannels]||r.channel} · {deliveryStatus[r.status]||r.status}{r.clicked_at&&r.status!=='CLICKED'?' · Ссылка открыта':''}{r.error_code?' · '+(errors[r.error_code]||r.error_code):''}{r.status==='MANUAL'&&<button type="button" onClick={async()=>{try{const p=await call('/deliveries/'+r.delivery_id+'/manual');await navigator.clipboard.writeText(p.text);n('Текст скопирован. Номер для ручной связи: '+p.phone)}catch(e){n(String(e))}}}>Скопировать со ссылками</button>}{r.status==='MANUAL'&&<button type="button" onClick={async()=>{if(confirm('Вы уже связались с пациентом вручную?'))try{await call('/deliveries/'+r.delivery_id+'/confirm','POST');await load()}catch(e){n(String(e))}}}>Подтвердить ручную отправку</button>}</div>)}<small role="status">{notice}</small></section>
+ {status==='DRAFT'&&<p className="text-xs text-slate-600">Одобрите текст, чтобы подготовить напоминание для Telegram.</p>}
+ {status==='APPROVED'&&!telegramBot&&<p className="mt-2 text-xs text-slate-600">Доставка через Telegram пока недоступна для этой карточки.</p>}
+ {rows.map(r=><div key={r.delivery_id}>
+   Telegram · {deliveryStatus[r.status]||r.status}
+   {r.clicked_at&&r.status!=='CLICKED'?' · Ссылка открыта':''}
+   {r.error_code?' · '+(errors[r.error_code]||r.error_code):''}
+ </div>)}
+ <small role="status">{notice}</small></section>
 }

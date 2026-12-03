@@ -74,7 +74,12 @@ if __name__ == "__main__":
         editor.fill("Приглашаем согласовать время визита.\n\nС уважением,\nклиника «Ильфа»")
         expect(page.get_by_role("button", name="Сохранить правки")).to_have_count(0)
         page.get_by_role("button", name="Одобрить напоминание").click()
-        expect(page.get_by_text("Письмо одобрено. Можно выбрать способ отправки.")).to_be_visible()
+        expect(page.get_by_text("Напоминание одобрено.", exact=True)).to_be_visible()
+        page.get_by_text("Контакты и каналы связи", exact=True).click()
+        expect(page.get_by_label("Телефон", exact=True)).to_be_visible()
+        expect(page.get_by_label("Отключить напоминания в Telegram")).to_be_visible()
+        expect(page.get_by_label("Email", exact=True)).to_have_count(0)
+        expect(page.get_by_label("Куда отправить", exact=True)).to_have_count(0)
         expect(editor).to_have_value(re.compile(r"Приглашаем согласовать время визита\."))
         expect(title).to_have_text(patient)
         assert len(navigations) == 1, navigations

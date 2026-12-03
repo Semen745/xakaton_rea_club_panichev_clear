@@ -66,6 +66,9 @@ def patch(cur,pid,data,source):
     if 'id_telegram' in fields and fields['id_telegram'] != old['id_telegram']:
         fields.update(telegram_consent_given=False, telegram_status='NOT_LINKED',
                       telegram_consent_at=None, tg_bot_started=False)
+    if 'opt_out_channels' in fields:
+        legacy_opt_outs = [channel for channel in old['opt_out_channels'] if channel not in CHANNELS]
+        fields['opt_out_channels'] = list(dict.fromkeys(legacy_opt_outs + fields['opt_out_channels']))
     if 'consent_pdn' in fields and fields['consent_pdn']!=old['consent_pdn']:
         fields['consent_pdn_at']=datetime.now(timezone.utc) if fields['consent_pdn'] else None
     fields['source']=source
@@ -83,6 +86,8 @@ def contacts(pid:int):
             raise HTTPException(404, 'PATIENT')
         row.pop('max_contact', None)
         row.pop('max_status', None)
+        row.pop('email', None)
+        row.pop('email_status', None)
         row['opt_out_channels'] = [channel for channel in row['opt_out_channels'] if channel in CHANNELS]
         if row['preferred_channel'] not in CHANNELS:
             row['preferred_channel'] = 'auto'
@@ -96,9 +101,7 @@ def contacts(pid:int):
                         'imported_phone': patient['phone_norm'] if not row['phone'] else None,
                     }, computed_next_channel=next(iter(candidates(row)),None),
                     telegram_bot_username=os.getenv('TG_BOT_USERNAME') if telegram_test_build() or not patient['is_demo'] else None,
-                    test_telegram_available=is_test_telegram_patient(pid, patient['identity_source']),
-                    test_email_available=is_test_email_target(row, patient and patient['is_demo'])
-                    and 'email' in candidates(row))
+                    test_telegram_available=is_test_telegram_patient(pid, patient['identity_source']))
 
 @router.patch('/patients/{pid}/contacts')
 def save(pid:int,data:Contact):
@@ -220,7 +223,7 @@ def configure(payload: dict):
 
 
 class Send(Strict):
-    channel:Channel='auto'
+    channel:Literal['auto','telegram']='auto'
     dry_run:bool=True
     idempotency_key:uuid.UUID
     force_override:bool=False
@@ -242,7 +245,7 @@ def enqueue_send(cur, mid: int, req: Send):
     test_telegram = req.channel == 'telegram' and is_test_telegram_patient(pid, m['identity_source'])
     live_telegram = (req.channel == 'telegram' and not req.dry_run
                      and not m['is_demo'] and telegram_live_enabled())
-    test_live = bool(test_recipients()) and not req.dry_run and not (test_telegram or live_telegram)
+    test_live = req.channel == 'email' and bool(test_recipients()) and not req.dry_run and not (test_telegram or live_telegram)
     dry = req.dry_run or (sandbox() and not (test_live or test_telegram or live_telegram))
     c=cur.execute('SELECT * FROM patient_contacts_private WHERE patient_id=%s FOR UPDATE',(pid,)).fetchone()
     s=cur.execute('SELECT * FROM clinic_settings').fetchone()
@@ -257,7 +260,7 @@ def enqueue_send(cur, mid: int, req: Send):
             raise HTTPException(422, 'TEST_EMAIL_RECIPIENT_REQUIRED')
     elif test_live and (req.channel != 'email' or not is_test_email_target(c, m['is_demo'])):
         raise HTTPException(422, 'TEST_EMAIL_RECIPIENT_REQUIRED')
-    prior=cur.execute("""SELECT delivery_id,status,channel,recipient_email_hash FROM communication_deliveries WHERE msg_id=%s AND is_dry_run=%s
+    prior=cur.execute("""SELECT delivery_id,status,channel,recipient_email_hash FROM communication_deliveries WHERE msg_id=%s AND is_dry_run=%s AND channel='telegram'
         AND (idempotency_key=%s OR status IN ('QUEUED','PROCESSING','UNCERTAIN','MANUAL','SENT','SIMULATED','DELIVERED','READ','CLICKED')) ORDER BY created_at DESC LIMIT 1""",(mid,dry,req.idempotency_key)).fetchone()
     if prior:
         if req.channel == 'telegram' and prior['channel'] != 'telegram':
@@ -322,7 +325,7 @@ def approve_telegram(mid: int, req: TelegramApproval):
 @router.get('/messages/{mid}/deliveries')
 def history(mid:int):
     with connect() as db,db.cursor(row_factory=dict_row) as cur:
-        return cur.execute('SELECT delivery_id,channel,status,sent_at,delivered_at,clicked_at,error_code,is_dry_run,next_retry_at FROM communication_deliveries WHERE msg_id=%s ORDER BY created_at DESC',(mid,)).fetchall()
+        return cur.execute('SELECT delivery_id,channel,status,sent_at,delivered_at,clicked_at,error_code,is_dry_run,next_retry_at FROM communication_deliveries WHERE msg_id=%s AND channel=\'telegram\' ORDER BY created_at DESC',(mid,)).fetchall()
 
 @public.get('/r/{token}')
 def redirect(token:uuid.UUID):
@@ -344,7 +347,7 @@ def unsubscribe(token:uuid.UUID):
     return {'ok':True}
 
 @public.post('/api/webhooks/{provider}')
-async def webhook(provider:Literal['telegram','max','email'],request:Request):
+async def webhook(provider:Literal['telegram','max'],request:Request):
     secret=os.getenv('WEBHOOK_SECRET_'+provider.upper())
     raw=await request.body()
     if not secret or not hmac.compare_digest(hmac.new(secret.encode(),raw,hashlib.sha256).hexdigest(),request.headers.get('X-Signature','')):

@@ -191,6 +191,14 @@ def _call_openai_compatible_llm(
         return None
 
 
+def gigachat_prompt(trigger_code, tone_style, next_best_service=None):
+    example = FALLBACK_TEMPLATES.get(trigger_code, FALLBACK_TEMPLATES["DEFAULT"])
+    tone = GIGACHAT_TONES.get(tone_style, GIGACHAT_TONES["care_neutral"])
+    service = GIGACHAT_SERVICES.get(next_best_service or "", "согласование следующего визита")
+    return (f"{FORMAL_STYLE} Тон письма: {tone} Рекомендованный шаг: {service}. "
+            f"Пример формулировки для этого повода: {example}")
+
+
 def generate_masked_draft(
     cur,
     batch_id,
@@ -205,14 +213,7 @@ def generate_masked_draft(
     reason = "scheduled_template"
     if use_gigachat:
         # GigaChat sees only the approved scenario, tone and service wording.
-        scenario = trigger_code if trigger_code in FALLBACK_TEMPLATES else "DEFAULT"
-        example = FALLBACK_TEMPLATES[scenario]
-        tone = GIGACHAT_TONES.get(tone_style, GIGACHAT_TONES["care_neutral"])
-        service = GIGACHAT_SERVICES.get(next_best_service or "", "согласование следующего визита")
-        result = request_reminder(
-            f"{FORMAL_STYLE} Тон письма: {tone} Рекомендованный шаг: {service}. "
-            f"Пример формулировки для этого повода: {example}"
-        )
+        result = request_reminder(gigachat_prompt(trigger_code, tone_style, next_best_service))
         draft = validated_reminder(result.text, url)
         elapsed = int((time.monotonic() - started) * 1000)
         if draft:
